@@ -141,7 +141,6 @@ struct PatchProjectsView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.hidden)
-                .background { AppPageBackground() }
             }
             .background { AppPageBackground() }
             .navigationTitle("")

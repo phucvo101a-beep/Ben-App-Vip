@@ -207,9 +207,12 @@ struct SettingsView: View {
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1.2)
                         .foregroundStyle(AppTheme.subduedText)
-                    Text("3105 × NMINHIOS")
+                    Text(AppBrand.name)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
+                    Text("Tác giả: \(AppBrand.author)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(AppTheme.accentSoft)
                 }
                 Spacer()
                 Text("v\(appVersion)  ·  \(appBuild)")
@@ -235,11 +238,11 @@ struct SettingsView: View {
 
     private var footer: some View {
         VStack(spacing: 6) {
-            Text("3105 × NMINHIOS")
+            Text(AppBrand.name)
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(1.75)
                 .foregroundStyle(AppTheme.accentSoft.opacity(0.8))
-            Text("Giao diện quản lý thiết bị")
+            Text("Tác giả: \(AppBrand.author)")
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(AppTheme.subduedText.opacity(0.7))
         }

@@ -73,6 +73,7 @@ struct ContentView: View {
                     .allowsHitTesting(selectedVisibleSection == section)
                     .accessibilityHidden(selectedVisibleSection != section)
                     .zIndex(selectedVisibleSection == section ? 1 : 0)
+                    .transaction { $0.animation = nil }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -206,13 +207,7 @@ private struct StudioTabBar: View {
                 let isSelected = selectedTab == section.rawValue
                 Button {
                     guard !isSelected else { return }
-                    if reduceMotion {
-                        selectedTab = section.rawValue
-                    } else {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                            selectedTab = section.rawValue
-                        }
-                    }
+                    selectedTab = section.rawValue
                 } label: {
                     VStack(spacing: 5) {
                         Image(systemName: section.systemImage)
@@ -259,6 +254,7 @@ private struct StudioTabBar: View {
             }
         }
         .padding(8)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selectedTab)
         .background {
             RoundedRectangle(cornerRadius: 25, style: .continuous)
                 .fill(.ultraThinMaterial)

@@ -36,22 +36,36 @@ final class PatchProjectStore: ObservableObject {
     }
 
     private var pendingUnlock: PendingUnlock?
+    private var reloadGeneration = 0
 
     init() {
         isBusy = true
+        reloadGeneration += 1
+        let generation = reloadGeneration
         Task.detached(priority: .userInitiated) { [weak self] in
             let loadedItems = PatchProjectLibrary.load()
-            await self?.finishInitialLoad(loadedItems)
+            await self?.finishInitialLoad(loadedItems, generation: generation)
         }
     }
 
     func reload() {
-        items = PatchProjectLibrary.load()
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let loadedItems = PatchProjectLibrary.load()
+            await self?.applyReload(loadedItems, generation: generation)
+        }
     }
 
-    private func finishInitialLoad(_ loadedItems: [PatchLibraryItem]) {
+    private func finishInitialLoad(_ loadedItems: [PatchLibraryItem], generation: Int) {
+        guard generation == reloadGeneration else { return }
         items = loadedItems
         isBusy = false
+    }
+
+    private func applyReload(_ loadedItems: [PatchLibraryItem], generation: Int) {
+        guard generation == reloadGeneration else { return }
+        items = loadedItems
     }
 
     func create(project: PatchProject, password: String?) {
@@ -121,7 +135,8 @@ final class PatchProjectStore: ObservableObject {
                 ) {
                     await self?.requestPassword(pending: pending)
                 } else {
-                    await self?.finishOperation(successMessageKey: "patch.imported_message")
+                    let loadedItems = PatchProjectLibrary.load()
+                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -152,7 +167,8 @@ final class PatchProjectStore: ObservableObject {
                 ) {
                     await self?.requestPassword(pending: pending)
                 } else {
-                    await self?.finishOperation(successMessageKey: "patch.imported_message")
+                    let loadedItems = PatchProjectLibrary.load()
+                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -212,7 +228,8 @@ final class PatchProjectStore: ObservableObject {
                 ) {
                     await self?.requestPassword(pending: pending)
                 } else {
-                    await self?.finishOperation(successMessageKey: "patch.imported_message")
+                    let loadedItems = PatchProjectLibrary.load()
+                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -264,7 +281,8 @@ final class PatchProjectStore: ObservableObject {
                     throw error
                 }
                 await self?.clearPendingUnlock()
-                await self?.finishOperation(successMessageKey: "patch.unlocked_message")
+                let loadedItems = PatchProjectLibrary.load()
+                await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.unlocked_message")
             } catch let error as PatchPackageError {
                 await self?.failUnlock(error)
             } catch {
@@ -285,6 +303,7 @@ final class PatchProjectStore: ObservableObject {
     func delete(_ item: PatchLibraryItem) {
         do {
             try PatchProjectLibrary.delete(item)
+            items.removeAll { $0.id == item.id }
             reload()
         } catch let error as PatchPackageError {
             present(error)
@@ -301,7 +320,11 @@ final class PatchProjectStore: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 _ = try PatchProjectLibrary.synchronizeWorkspace(item: item)
-                await self?.finishWorkspaceSynchronization(reportsSuccess: reportsSuccess)
+                let loadedItems = PatchProjectLibrary.load()
+                await self?.finishWorkspaceSynchronization(
+                    loadedItems: loadedItems,
+                    reportsSuccess: reportsSuccess
+                )
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
             } catch {
@@ -310,8 +333,12 @@ final class PatchProjectStore: ObservableObject {
         }
     }
 
-    private func finishWorkspaceSynchronization(reportsSuccess: Bool) {
-        reload()
+    private func finishWorkspaceSynchronization(
+        loadedItems: [PatchLibraryItem],
+        reportsSuccess: Bool
+    ) {
+        reloadGeneration += 1
+        items = loadedItems
         isBusy = false
         if reportsSuccess {
             alert = PatchStoreAlert(
@@ -330,7 +357,8 @@ final class PatchProjectStore: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 try operation()
-                await self?.finishOperation(successMessageKey: successMessageKey)
+                let loadedItems = PatchProjectLibrary.load()
+                await self?.finishOperation(loadedItems: loadedItems, successMessageKey: successMessageKey)
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
             } catch {
@@ -412,8 +440,9 @@ final class PatchProjectStore: ObservableObject {
         unlockErrorKey = nil
     }
 
-    private func finishOperation(successMessageKey: String) {
-        reload()
+    private func finishOperation(loadedItems: [PatchLibraryItem], successMessageKey: String) {
+        reloadGeneration += 1
+        items = loadedItems
         isBusy = false
         alert = PatchStoreAlert(titleKey: "common.done", messageKey: successMessageKey)
     }

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Shared visual language for the 3105 × NMINHIOS interface.
+/// Shared visual language for the PHUCVN IPA DEV interface.
 /// Presentation-only components live here; file, patch and device services are untouched.
 enum AppBrand {
-    static let name = "3105 × NMINHIOS"
+    static let name = "PHUCVN IPA DEV"
+    static let author = "PHUCVN"
     static let artworkAsset = "BrandArtwork"
 }
 
@@ -273,6 +274,7 @@ struct AppPageBackground: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
+        .drawingGroup()
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }

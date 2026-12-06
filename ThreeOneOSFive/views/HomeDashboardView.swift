@@ -3,10 +3,10 @@ import SwiftUI
 struct HomeDashboardView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hasAppeared = false
+    @State private var hasAppeared = true
     @State private var heroLightProgress: CGFloat = -1.15
-    @State private var heroOrbitRotation: Double = -17
-    @State private var heroAuraScale: CGFloat = 0.94
+    @State private var heroOrbitRotation: Double = -5
+    @State private var heroAuraScale: CGFloat = 1
     @State private var entranceGeneration = 0
 
     let isActive: Bool
@@ -36,22 +36,21 @@ struct HomeDashboardView: View {
                 .padding(.top, 13)
                 .padding(.bottom, 28)
             }
-            .background { AppPageBackground() }
+            .background(Color.clear)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
+                hasAppeared = true
                 if isActive { playEntrySequence() }
             }
             .onChange(of: isActive) { active in
                 if active {
+                    hasAppeared = true
                     playEntrySequence()
                 } else {
                     entranceGeneration += 1
-                    hasAppeared = false
                     heroLightProgress = -1.15
-                    heroOrbitRotation = -17
-                    heroAuraScale = 0.94
                 }
             }
         }
@@ -60,25 +59,21 @@ struct HomeDashboardView: View {
     private func playEntrySequence() {
         entranceGeneration += 1
         let sequence = entranceGeneration
-        hasAppeared = false
+        hasAppeared = true
         heroLightProgress = -1.15
-        heroOrbitRotation = -17
-        heroAuraScale = 0.94
         guard !reduceMotion else {
-            hasAppeared = true
             heroOrbitRotation = -5
             heroAuraScale = 1
             return
         }
         DispatchQueue.main.async {
             guard sequence == entranceGeneration, isActive else { return }
-            hasAppeared = true
-            withAnimation(.easeInOut(duration: 1.55)) {
+            withAnimation(.easeInOut(duration: 1.25)) {
                 heroLightProgress = 1.18
             }
-            withAnimation(.spring(response: 1.05, dampingFraction: 0.76).delay(0.08)) {
+            withAnimation(.spring(response: 0.75, dampingFraction: 0.82)) {
                 heroOrbitRotation = 4
-                heroAuraScale = 1.07
+                heroAuraScale = 1.04
             }
         }
     }
@@ -183,7 +178,7 @@ struct HomeDashboardView: View {
                 HStack {
                     StudioEyebrow(text: "KHÔNG GIAN QUẢN LÝ")
                     Spacer()
-                    Text("3105")
+                    Text(AppBrand.author)
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .tracking(1.1)
                         .foregroundStyle(Color.white.opacity(0.82))
@@ -436,7 +431,7 @@ struct HomeDashboardView: View {
             Capsule()
                 .fill(AppTheme.accentSoft.opacity(0.45))
                 .frame(width: 20, height: 2)
-            Text("3105 × NMINHIOS")
+            Text("\(AppBrand.name) · \(AppBrand.author)")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
                 .tracking(1.6)
                 .foregroundStyle(AppTheme.subduedText.opacity(0.7))
@@ -496,9 +491,7 @@ private struct HomeToolCard: View {
         )
         .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
         .overlay { AppCardBorder(cornerRadius: 22) }
-        .shadow(color: .black.opacity(0.25), radius: 15, y: 7)
-        .shadow(color: tint.opacity(0.055), radius: 11, y: -1)
-        .studioSheen(cornerRadius: 22, delay: sheenDelay)
+        .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
         .appEntrance(isVisible: isVisible, delay: entranceDelay)
     }
 }

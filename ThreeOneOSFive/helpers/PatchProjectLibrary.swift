@@ -40,6 +40,17 @@ enum PatchProjectLibrary {
     private static let bundledSeededDirectoryName = ".BundledSeeded"
     private static let bundledPatchesSubdirectory = "BundledPatches"
 
+    private struct CachedPackageEntry {
+        let fileSize: Int?
+        let modifiedAt: Date?
+        let isAuthorCopy: Bool
+        let item: PatchLibraryItem
+    }
+
+    private static let cacheLock = NSLock()
+    private static var cachedPackagesByPath: [String: CachedPackageEntry] = [:]
+    private static var hasSeededInSession = false
+
     static func packageRootURL(fileManager: FileManager = .default) throws -> URL {
         let base = try fileManager.url(
             for: .applicationSupportDirectory,
@@ -69,7 +80,24 @@ enum PatchProjectLibrary {
               ) else { return [] }
 
         var byID: [UUID: PatchLibraryItem] = [:]
+        var activePaths = Set<String>()
         for url in urls where url.pathExtension.lowercased() == "3105" {
+            let path = url.path
+            activePaths.insert(path)
+            let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            let fileSize = resourceValues?.fileSize
+            let modifiedAt = resourceValues?.contentModificationDate
+
+            if let cached = cachedItem(
+                forPath: path,
+                fileSize: fileSize,
+                modifiedAt: modifiedAt,
+                fileManager: fileManager
+            ) {
+                byID[cached.summary.packageID] = cached
+                continue
+            }
+
             do {
                 let data = try readPackage(at: url)
                 let summary = try PatchPackageCodec.inspect(data)
@@ -81,7 +109,7 @@ enum PatchProjectLibrary {
                 } else {
                     decoded = try PatchPackageCodec.decode(data, password: nil)
                 }
-                let isAuthorCopy = isAuthorCopy(
+                let authorCopy = isAuthorCopy(
                     packageID: summary.packageID,
                     fileManager: fileManager
                 )
@@ -90,7 +118,7 @@ enum PatchProjectLibrary {
                     project: decoded?.project,
                     contentKey: decoded?.contentKey,
                     packageURL: url,
-                    isAuthorCopy: isAuthorCopy,
+                    isAuthorCopy: authorCopy,
                     origin: loadOrigin(
                         packageID: summary.packageID,
                         fileManager: fileManager
@@ -99,7 +127,7 @@ enum PatchProjectLibrary {
                 if summary.schemaVersion >= 2, let project = decoded?.project {
                     if PatchProjectAccessPolicy.shouldMaterializeWorkspace(
                         project: project,
-                        isAuthorCopy: isAuthorCopy
+                        isAuthorCopy: authorCopy
                     ) {
                         do {
                             _ = try PatchWorkspaceService.ensureWorkspace(for: project)
@@ -113,11 +141,19 @@ enum PatchProjectLibrary {
                         )
                     }
                 }
+                storeCachedItem(
+                    item,
+                    forPath: path,
+                    fileSize: fileSize,
+                    modifiedAt: modifiedAt,
+                    isAuthorCopy: authorCopy
+                )
                 byID[summary.packageID] = item
             } catch {
                 log("patch: skipped invalid local package \(url.lastPathComponent)")
             }
         }
+        pruneCache(keepingPaths: activePaths)
         return byID.values.sorted {
             ($0.project?.updatedAt ?? .distantPast) > ($1.project?.updatedAt ?? .distantPast)
         }
@@ -151,6 +187,7 @@ enum PatchProjectLibrary {
             )
         }
         try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        invalidateCache(forPath: destination.path)
         return destination
     }
 
@@ -291,6 +328,7 @@ enum PatchProjectLibrary {
         if fileManager.fileExists(atPath: item.packageURL.path) {
             try fileManager.removeItem(at: item.packageURL)
         }
+        invalidateCache(forPath: item.packageURL.path)
         try? PatchWorkspaceService.deleteWorkspace(projectID: item.id, fileManager: fileManager)
         try? PatchKeyStore.delete(for: item.summary)
         if let originURL = try? originFileURL(
@@ -344,6 +382,13 @@ enum PatchProjectLibrary {
 
     /// Copies any `.3105` packages bundled inside the app into `PatchProjects` once per filename.
     static func seedBundledPackagesIfNeeded(fileManager: FileManager = .default) {
+        if fileManager === FileManager.default {
+            cacheLock.lock()
+            let alreadySeeded = hasSeededInSession
+            cacheLock.unlock()
+            if alreadySeeded { return }
+        }
+
         let bundledURLs = (
             Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: bundledPatchesSubdirectory) ?? []
         ) + (
@@ -352,6 +397,26 @@ enum PatchProjectLibrary {
         guard !bundledURLs.isEmpty,
               let root = try? packageRootURL(fileManager: fileManager),
               let seededRoot = try? bundledSeededRootURL(fileManager: fileManager) else {
+            return
+        }
+
+        var seenFilenames = Set<String>()
+        var pendingURLs: [(url: URL, filename: String, markerURL: URL)] = []
+        for bundledURL in bundledURLs {
+            let filename = bundledURL.lastPathComponent
+            guard seenFilenames.insert(filename).inserted else { continue }
+            let markerURL = seededRoot.appendingPathComponent(filename)
+            if !fileManager.fileExists(atPath: markerURL.path) {
+                pendingURLs.append((bundledURL, filename, markerURL))
+            }
+        }
+
+        guard !pendingURLs.isEmpty else {
+            if fileManager === FileManager.default {
+                cacheLock.lock()
+                hasSeededInSession = true
+                cacheLock.unlock()
+            }
             return
         }
 
@@ -369,32 +434,85 @@ enum PatchProjectLibrary {
             }
         }
 
-        var seenFilenames = Set<String>()
-        for bundledURL in bundledURLs {
-            let filename = bundledURL.lastPathComponent
-            guard seenFilenames.insert(filename).inserted else { continue }
-            let markerURL = seededRoot.appendingPathComponent(filename)
-            if fileManager.fileExists(atPath: markerURL.path) {
-                continue
-            }
+        for entry in pendingURLs {
             do {
-                let data = try readPackage(at: bundledURL)
+                let data = try readPackage(at: entry.url)
                 let summary = try PatchPackageCodec.inspect(data)
                 if !existingIDs.contains(summary.packageID) {
-                    let rawBaseName = (filename as NSString).deletingPathExtension
+                    let rawBaseName = (entry.filename as NSString).deletingPathExtension
                     let destination = nextAvailablePackageURL(
                         in: root,
                         baseName: rawBaseName.isEmpty ? "Patch" : rawBaseName,
                         fileManager: fileManager
                     )
                     try data.write(to: destination, options: [.atomic, .completeFileProtection])
+                    invalidateCache(forPath: destination.path)
                     existingIDs.insert(summary.packageID)
                 }
-                try Data().write(to: markerURL, options: [.atomic, .completeFileProtection])
+                try Data().write(to: entry.markerURL, options: [.atomic, .completeFileProtection])
             } catch {
-                log("patch: failed to seed bundled package \(filename)")
+                log("patch: failed to seed bundled package \(entry.filename)")
             }
         }
+
+        if fileManager === FileManager.default {
+            cacheLock.lock()
+            hasSeededInSession = true
+            cacheLock.unlock()
+        }
+    }
+
+    private static func cachedItem(
+        forPath path: String,
+        fileSize: Int?,
+        modifiedAt: Date?,
+        fileManager: FileManager
+    ) -> PatchLibraryItem? {
+        cacheLock.lock()
+        let entry = cachedPackagesByPath[path]
+        cacheLock.unlock()
+        guard let entry,
+              entry.fileSize == fileSize,
+              entry.modifiedAt == modifiedAt else {
+            return nil
+        }
+        let authorCopy = isAuthorCopy(packageID: entry.item.id, fileManager: fileManager)
+        guard entry.isAuthorCopy == authorCopy else {
+            return nil
+        }
+        if entry.item.isLocked, (try? PatchKeyStore.load(for: entry.item.summary)) != nil {
+            return nil
+        }
+        return entry.item
+    }
+
+    private static func storeCachedItem(
+        _ item: PatchLibraryItem,
+        forPath path: String,
+        fileSize: Int?,
+        modifiedAt: Date?,
+        isAuthorCopy: Bool
+    ) {
+        cacheLock.lock()
+        cachedPackagesByPath[path] = CachedPackageEntry(
+            fileSize: fileSize,
+            modifiedAt: modifiedAt,
+            isAuthorCopy: isAuthorCopy,
+            item: item
+        )
+        cacheLock.unlock()
+    }
+
+    private static func invalidateCache(forPath path: String) {
+        cacheLock.lock()
+        cachedPackagesByPath.removeValue(forKey: path)
+        cacheLock.unlock()
+    }
+
+    private static func pruneCache(keepingPaths activePaths: Set<String>) {
+        cacheLock.lock()
+        cachedPackagesByPath = cachedPackagesByPath.filter { activePaths.contains($0.key) }
+        cacheLock.unlock()
     }
 
     private static func nextAvailablePackageURL(

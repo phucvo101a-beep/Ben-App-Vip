@@ -100,7 +100,7 @@ struct AppDataBrowserView: View {
                         workspaceURL = try? PatchWorkspaceService.documentsRootURL()
                         _ = try? PatchWorkspaceService.patchesRootURL()
                     }
-                    if !hasLoaded {
+                    if isActive, !hasLoaded {
                         hasLoaded = true
                         reload()
                     }
@@ -164,6 +164,10 @@ struct AppDataBrowserView: View {
         }
         .onChange(of: isActive) { active in
             if active {
+                if !hasLoaded {
+                    hasLoaded = true
+                    reload()
+                }
                 playHeroSweep()
             } else {
                 heroSweepGeneration += 1
@@ -260,7 +264,7 @@ struct AppDataBrowserView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    StudioEyebrow(text: "NMINHIOS  /  DATA STUDIO")
+                    StudioEyebrow(text: "\(AppBrand.author)  /  DATA STUDIO")
                     Spacer(minLength: 8)
                     HStack(spacing: 6) {
                         Circle()
