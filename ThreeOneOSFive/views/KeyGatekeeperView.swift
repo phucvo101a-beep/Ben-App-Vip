@@ -18,6 +18,28 @@ enum GateTimeFormatter {
     }
 }
 
+/// Self-updating countdown label isolated from parent view hierarchies so 1s ticks never re-render tabs or scroll views.
+struct LiveLicenseCountdownText: View {
+    let expiresAt: Date?
+    let isPermanent: Bool
+    let language: AppLanguage
+
+    var body: some View {
+        if isPermanent {
+            Text(language.text("gate.permanent_label"))
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remaining = max(0, Int64((expiresAt ?? context.date).timeIntervalSince(context.date).rounded(.down)))
+                Text(GateTimeFormatter.format(
+                    remainingSeconds: remaining,
+                    isPermanent: false,
+                    language: language
+                ))
+            }
+        }
+    }
+}
+
 struct MenuModuleSpec: Identifiable, Codable, Equatable {
     let id: String
     let title: String
@@ -63,7 +85,7 @@ final class KeyAuthManager: ObservableObject {
     @Published var phase: SecurityGatePhase = .checking
     @Published var licenseInfo: SecLicenseInfo?
     @Published var deviceFP: String = ""
-    @Published var remainingSeconds: Int64 = 0
+    @Published private(set) var licenseExpiresAt: Date?
     @Published var isSubmitting: Bool = false
     @Published var presetStatuses: [String: SecPresetStatus] = [:]
 
@@ -71,6 +93,7 @@ final class KeyAuthManager: ObservableObject {
     private var heartbeatTask: Task<Void, Never>?
     private var countdownTask: Task<Void, Never>?
     private var started = false
+    private var isHeartbeatInFlight = false
     private var lastForegroundHeartbeatAt: Date = .distantPast
 
     func startIfNeeded() {
@@ -95,7 +118,8 @@ final class KeyAuthManager: ObservableObject {
                 bootstrap()
                 return
             }
-            if Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 10 {
+            if !isHeartbeatInFlight, Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 10 {
+                lastForegroundHeartbeatAt = Date()
                 Task { await performHeartbeat() }
             }
         case .checking:
@@ -119,9 +143,10 @@ final class KeyAuthManager: ObservableObject {
         lockWithSessionWipe(message: nil)
     }
 
-    func formattedRemainingTime(language: AppLanguage) -> String {
-        GateTimeFormatter.format(
-            remainingSeconds: remainingSeconds,
+    func formattedRemainingTime(language: AppLanguage, now: Date = Date()) -> String {
+        let secs = max(0, Int64((licenseExpiresAt ?? now).timeIntervalSince(now).rounded(.down)))
+        return GateTimeFormatter.format(
+            remainingSeconds: secs,
             isPermanent: licenseInfo?.isPermanent == true,
             language: language
         )
@@ -136,7 +161,9 @@ final class KeyAuthManager: ObservableObject {
             let fp = await Task.detached(priority: .userInitiated) {
                 SecCoreBridge.shared.deviceFingerprint()
             }.value
-            self.deviceFP = fp
+            if self.deviceFP != fp {
+                self.deviceFP = fp
+            }
 
             if SecCoreBridge.shared.tamperDetected() {
                 self.cancelWatchdog()
@@ -191,7 +218,9 @@ final class KeyAuthManager: ObservableObject {
             return
         }
 
-        presetStatuses = resp.presetStatuses
+        if presetStatuses != resp.presetStatuses {
+            presetStatuses = resp.presetStatuses
+        }
 
         if let terminalPhase = terminalPhase(from: resp) {
             lockSessionOnly()
@@ -208,8 +237,11 @@ final class KeyAuthManager: ObservableObject {
 
         if isAuthorized {
             KeychainLicenseVault.saveLicenseKey(key)
-            licenseInfo = resp.license
-            remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
+            if licenseInfo != resp.license {
+                licenseInfo = resp.license
+            }
+            let secs = max(0, resp.license?.remainingSeconds ?? 0)
+            licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
             phase = .unlocked(ticket: resp.ticket)
             lastForegroundHeartbeatAt = Date()
             startHeartbeatLoop()
@@ -223,11 +255,15 @@ final class KeyAuthManager: ObservableObject {
     }
 
     private func performHeartbeat() async {
+        guard !isHeartbeatInFlight else { return }
         guard case .unlocked(let currentTicket) = phase else { return }
         if !SecCoreBridge.shared.isActiveTicketValid(currentTicket) {
             lockWithSessionWipe(message: nil)
             return
         }
+        isHeartbeatInFlight = true
+        lastForegroundHeartbeatAt = Date()
+        defer { isHeartbeatInFlight = false }
 
         let resp = await Task.detached(priority: .utility) {
             SecCoreBridge.shared.heartbeat()
@@ -249,7 +285,9 @@ final class KeyAuthManager: ObservableObject {
             return
         }
 
-        presetStatuses = resp.presetStatuses
+        if presetStatuses != resp.presetStatuses {
+            presetStatuses = resp.presetStatuses
+        }
 
         if let terminalPhase = terminalPhase(from: resp) {
             lockSessionOnly()
@@ -265,9 +303,16 @@ final class KeyAuthManager: ObservableObject {
             && SecCoreBridge.shared.isActiveTicketValid(resp.ticket)
 
         if stillValid {
-            licenseInfo = resp.license
-            remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
-            phase = .unlocked(ticket: resp.ticket)
+            if licenseInfo != resp.license {
+                licenseInfo = resp.license
+            }
+            let secs = max(0, resp.license?.remainingSeconds ?? 0)
+            licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+            if case .unlocked(let prevTicket) = phase, prevTicket == resp.ticket {
+                // Keep view identity steady when ticket is unchanged.
+            } else {
+                phase = .unlocked(ticket: resp.ticket)
+            }
         } else {
             KeychainLicenseVault.clearLicenseKey()
             lockWithSessionWipe(message: resp.message.isEmpty ? nil : resp.message)
@@ -315,7 +360,7 @@ final class KeyAuthManager: ObservableObject {
         cancelHeartbeatAndCountdown()
         SecCoreBridge.shared.wipeSession()
         licenseInfo = nil
-        remainingSeconds = 0
+        licenseExpiresAt = nil
     }
 
     private func lockWithSessionWipe(message: String?) {
@@ -359,17 +404,24 @@ final class KeyAuthManager: ObservableObject {
         countdownTask?.cancel()
         countdownTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled, let self else { break }
+                guard let self else { break }
                 guard case .unlocked = self.phase else { break }
-                if self.licenseInfo?.isPermanent == true { continue }
-                if self.remainingSeconds > 0 {
-                    self.remainingSeconds -= 1
-                } else if self.licenseInfo != nil {
+                if self.licenseInfo?.isPermanent == true {
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                    continue
+                }
+                guard let expiresAt = self.licenseExpiresAt else {
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    continue
+                }
+                let remaining = expiresAt.timeIntervalSinceNow
+                if remaining <= 0 {
                     KeychainLicenseVault.clearLicenseKey()
                     self.lockWithSessionWipe(message: nil)
                     break
                 }
+                let sleepSec = min(max(remaining, 1.0), 30.0)
+                try? await Task.sleep(nanoseconds: UInt64(sleepSec * 1_000_000_000))
             }
         }
     }
@@ -683,8 +735,10 @@ struct KeyGatekeeperView: View {
 final class MenuAuthManager: ObservableObject {
     @Published var phase: SecurityGatePhase = .requiresKey(message: nil)
     @Published var licenseInfo: SecLicenseInfo?
-    @Published var remainingSeconds: Int64 = 0
+    @Published private(set) var licenseExpiresAt: Date?
     @Published var isSubmitting: Bool = false
+    @Published var isApplyingMenu: Bool = false
+    @Published var isMenuActive: Bool = false
     @Published var maintenanceMessage: String?
     @Published var manifest: MenuV4Manifest?
     @Published var enabledModuleIDs: Set<String> = []
@@ -696,6 +750,7 @@ final class MenuAuthManager: ObservableObject {
     private var heartbeatTask: Task<Void, Never>?
     private var countdownTask: Task<Void, Never>?
     private var started = false
+    private var isHeartbeatInFlight = false
     private var lastForegroundHeartbeatAt: Date = .distantPast
 
     var isUnlocked: Bool {
@@ -705,25 +760,46 @@ final class MenuAuthManager: ObservableObject {
         return false
     }
 
-    func formattedRemainingTime(language: AppLanguage) -> String {
-        GateTimeFormatter.format(
-            remainingSeconds: remainingSeconds,
+    func formattedRemainingTime(language: AppLanguage, now: Date = Date()) -> String {
+        let secs = max(0, Int64((licenseExpiresAt ?? now).timeIntervalSince(now).rounded(.down)))
+        return GateTimeFormatter.format(
+            remainingSeconds: secs,
             isPermanent: licenseInfo?.isPermanent == true,
             language: language
         )
     }
 
-    func isModuleEnabled(_ moduleID: String) -> Bool {
-        enabledModuleIDs.contains(moduleID)
-    }
-
-    func setModuleEnabled(_ enabled: Bool, moduleID: String) {
-        guard isUnlocked, maintenanceMessage == nil else { return }
-        if enabled {
-            enabledModuleIDs.insert(moduleID)
-        } else {
-            enabledModuleIDs.remove(moduleID)
+    func setMenuActive(
+        _ enabled: Bool,
+        extraItems: [PatchLibraryItem] = [],
+        patchStore: PatchProjectStore? = nil
+    ) {
+        guard !isApplyingMenu else { return }
+        guard case .unlocked(let ticket) = phase,
+              manifest != nil,
+              maintenanceMessage == nil,
+              SecCoreBridge.shared.isMenuTicketValid(ticket) else {
+            lockAndWipe(message: nil)
+            return
         }
+        isApplyingMenu = true
+        isMenuActive = enabled
+        if enabled {
+            enabledModuleIDs = Set(manifest?.modules.map(\.id) ?? [])
+        } else {
+            enabledModuleIDs = []
+        }
+        if let patchStore {
+            for item in extraItems where !item.isLocked {
+                let isApplied = patchStore.isApplied(item.id)
+                if enabled && !isApplied {
+                    patchStore.setEnabled(true, for: item)
+                } else if !enabled && isApplied {
+                    patchStore.setEnabled(false, for: item)
+                }
+            }
+        }
+        isApplyingMenu = false
     }
 
     func startIfNeeded() {
@@ -755,7 +831,8 @@ final class MenuAuthManager: ObservableObject {
             lockAndWipe(message: nil)
             return
         }
-        if Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 15 {
+        if !isHeartbeatInFlight, Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 15 {
+            lastForegroundHeartbeatAt = Date()
             Task { await performMenuHeartbeat() }
         }
     }
@@ -783,11 +860,15 @@ final class MenuAuthManager: ObservableObject {
     }
 
     private func performMenuHeartbeat() async {
+        guard !isHeartbeatInFlight else { return }
         guard case .unlocked(let ticket) = phase else { return }
         if !SecCoreBridge.shared.isMenuTicketValid(ticket) {
             lockAndWipe(message: nil)
             return
         }
+        isHeartbeatInFlight = true
+        lastForegroundHeartbeatAt = Date()
+        defer { isHeartbeatInFlight = false }
         let resp = await Task.detached(priority: .utility) {
             SecCoreBridge.shared.heartbeatMenu()
         }.value
@@ -844,13 +925,22 @@ final class MenuAuthManager: ObservableObject {
         if let submittedKey, !submittedKey.isEmpty {
             KeychainLicenseVault.saveMenuKey(submittedKey)
         }
-        licenseInfo = resp.license
-        remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
-        manifest = decodedManifest
-        if enabledModuleIDs.isEmpty {
-            enabledModuleIDs = Set(decodedManifest.modules.filter(\.defaultEnabled).map(\.id))
+        if licenseInfo != resp.license {
+            licenseInfo = resp.license
         }
-        phase = .unlocked(ticket: resp.ticket)
+        let secs = max(0, resp.license?.remainingSeconds ?? 0)
+        licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+        if manifest != decodedManifest {
+            manifest = decodedManifest
+        }
+        if isMenuActive {
+            enabledModuleIDs = Set(decodedManifest.modules.map(\.id))
+        }
+        if case .unlocked(let prevTicket) = phase, prevTicket == resp.ticket {
+            // Keep UI steady if ticket did not rotate.
+        } else {
+            phase = .unlocked(ticket: resp.ticket)
+        }
         lastForegroundHeartbeatAt = Date()
         startTimers()
     }
@@ -878,8 +968,10 @@ final class MenuAuthManager: ObservableObject {
         countdownTask = nil
         SecCoreBridge.shared.wipeMenuSession()
         licenseInfo = nil
-        remainingSeconds = 0
+        licenseExpiresAt = nil
         manifest = nil
+        isMenuActive = false
+        isApplyingMenu = false
         enabledModuleIDs = []
         if !preserveMaintenance {
             maintenanceMessage = nil
@@ -899,17 +991,24 @@ final class MenuAuthManager: ObservableObject {
         countdownTask?.cancel()
         countdownTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled, let self else { break }
+                guard let self else { break }
                 guard case .unlocked = self.phase else { break }
-                if self.licenseInfo?.isPermanent == true { continue }
-                if self.remainingSeconds > 0 {
-                    self.remainingSeconds -= 1
-                } else if self.licenseInfo != nil {
+                if self.licenseInfo?.isPermanent == true {
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                    continue
+                }
+                guard let expiresAt = self.licenseExpiresAt else {
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    continue
+                }
+                let remaining = expiresAt.timeIntervalSinceNow
+                if remaining <= 0 {
                     KeychainLicenseVault.clearMenuKey()
                     self.lockAndWipe(message: nil)
                     break
                 }
+                let sleepSec = min(max(remaining, 1.0), 30.0)
+                try? await Task.sleep(nanoseconds: UInt64(sleepSec * 1_000_000_000))
             }
         }
     }

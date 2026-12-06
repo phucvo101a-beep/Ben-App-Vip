@@ -225,9 +225,23 @@ final class SecCoreBridge {
         verifyTicketWith(fnMenuVerifyTicket, ticket: ticket)
     }
 
+    private static let bundleIDCacheLock = NSLock()
+    private static var bundleIDCache: [String: String] = [:]
+
     static func bundleIDHex(forPresetFileName fileName: String) -> String {
+        bundleIDCacheLock.lock()
+        if let cached = bundleIDCache[fileName] {
+            bundleIDCacheLock.unlock()
+            return cached
+        }
+        bundleIDCacheLock.unlock()
+
         let digest = SHA256.hash(data: Data(("BUNDLE|" + fileName).utf8))
-        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        let hex = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        bundleIDCacheLock.lock()
+        bundleIDCache[fileName] = hex
+        bundleIDCacheLock.unlock()
+        return hex
     }
 
     private func activateWith(_ fn: FnStrArgRetStr?, licenseKey: String) -> SecAuthResponse {

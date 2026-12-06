@@ -262,6 +262,7 @@ def obfuscate_swift_security_files(root: Path) -> None:
         root / "ThreeOneOSFive/views/HomeDashboardView.swift",
         root / "ThreeOneOSFive/views/PatchProjectsView.swift",
         root / "ThreeOneOSFive/App.swift",
+        root / "ThreeOneOSFive/ContentView.swift",
     ]
 
     config_ident = rename_map["GeneratedSecurityConfig"]

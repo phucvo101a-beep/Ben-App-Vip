@@ -107,7 +107,7 @@ struct PatchProjectsView: View {
                 }
 
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         if !hasLocalContent && (store.isBusy || isImportingWallpapers) {
                             loadingState
                         } else if !hasLocalContent {
@@ -414,7 +414,7 @@ struct PatchProjectsView: View {
         )
         .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
         .overlay { AppCardBorder(cornerRadius: 22) }
-        .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
     }
 
     private var cleanerCard: some View {
@@ -455,7 +455,7 @@ struct PatchProjectsView: View {
             )
             .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.8) }
             .overlay { AppCardBorder(cornerRadius: 22) }
-            .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
         }
         .buttonStyle(AppPressableStyle())
     }
@@ -570,8 +570,7 @@ struct PatchProjectsView: View {
                 )
                 .overlay { StudioGlassHighlight(cornerRadius: 20, intensity: 0.8) }
                 .overlay { AppCardBorder(cornerRadius: 20) }
-                .drawingGroup()
-                .shadow(color: .black.opacity(0.20), radius: 8, y: 4)
+                .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
         }
     }
 
@@ -583,7 +582,12 @@ struct PatchProjectsView: View {
     }
 
     private func reloadWallpaperPackages() {
-        wallpaperPackages = WallpaperPackageStore.packages()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let loaded = WallpaperPackageStore.packages()
+            DispatchQueue.main.async {
+                wallpaperPackages = loaded
+            }
+        }
     }
 
     private func deleteWallpaperPackage(_ package: WallpaperStagedPackage) {
@@ -741,32 +745,25 @@ struct PatchProjectsView: View {
 
             StudioPanel(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 12) {
-                        AppRowIcon(
-                            systemName: menuAuthManager.isUnlocked ? "cpu.fill" : "lock.shield.fill",
-                            tint: menuAuthManager.maintenanceMessage != nil
-                                ? AppTheme.warning
-                                : (menuAuthManager.isUnlocked ? AppTheme.success : AppTheme.accent),
-                            symbolSize: 20,
-                            frameSize: 44
-                        )
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(language.text("menu.section_title"))
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                            Text(language.text("menu.section_subtitle"))
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(AppTheme.subduedText)
-                        }
-                        Spacer(minLength: 6)
-                        if menuAuthManager.isUnlocked {
-                            AppStatusPill(title: language.text("menu.status_unlocked"), tint: AppTheme.success, systemName: "lock.open.fill")
-                        } else if menuAuthManager.maintenanceMessage != nil {
-                            AppStatusPill(title: language.text("menu.maintenance_badge"), tint: AppTheme.warning, systemName: "wrench.and.screwdriver.fill")
-                        }
-                    }
-
                     if let maintMsg = menuAuthManager.maintenanceMessage {
+                        HStack(spacing: 12) {
+                            AppRowIcon(
+                                systemName: "wrench.and.screwdriver.fill",
+                                tint: AppTheme.warning,
+                                symbolSize: 20,
+                                frameSize: 44
+                            )
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(language.text("menu.section_title"))
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text(language.text("menu.maintenance_badge"))
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(AppTheme.warning)
+                            }
+                            Spacer()
+                        }
+
                         Text(maintMsg)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(AppTheme.warning)
@@ -785,170 +782,166 @@ struct PatchProjectsView: View {
                                 .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(AppPressableStyle())
-                    } else if menuAuthManager.isUnlocked, let manifest = menuAuthManager.manifest, let lic = menuAuthManager.licenseInfo {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(lic.keyMasked.isEmpty ? "—" : lic.keyMasked)
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    } else if menuAuthManager.isUnlocked, let lic = menuAuthManager.licenseInfo {
+                        HStack(spacing: 12) {
+                            AppRowIcon(
+                                systemName: menuAuthManager.isMenuActive ? "cpu.fill" : "slider.horizontal.3",
+                                tint: menuAuthManager.isMenuActive ? AppTheme.success : AppTheme.accent,
+                                symbolSize: 20,
+                                frameSize: 46
+                            )
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(language.text("menu.section_title"))
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
                                     .foregroundStyle(.white)
-                                Spacer()
-                                Button {
-                                    menuAuthManager.logout()
-                                } label: {
-                                    Text(language.text("gate.switch_key_short"))
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(AppTheme.danger)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(AppTheme.danger.opacity(0.12), in: Capsule())
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(menuAuthManager.isMenuActive ? AppTheme.success : AppTheme.subduedText.opacity(0.55))
+                                        .frame(width: 6, height: 6)
+                                    Text(language.text(menuAuthManager.isMenuActive ? "menu.toggle_active" : "menu.toggle_inactive"))
+                                        .font(.system(size: 11, weight: menuAuthManager.isMenuActive ? .bold : .medium))
+                                        .foregroundStyle(menuAuthManager.isMenuActive ? AppTheme.success : AppTheme.subduedText)
                                 }
-                                .buttonStyle(AppPressableStyle())
                             }
-                            HStack {
-                                Text("\(language.text("gate.remaining_time_label")): ")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(AppTheme.subduedText)
-                                Text(menuAuthManager.formattedRemainingTime(language: language))
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(AppTheme.success)
-                                    .monospacedDigit()
-                                Spacer()
-                                if lic.maxDevices > 0 {
-                                    Text("\(lic.usedDevices)/\(lic.maxDevices)")
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(AppTheme.accentSoft)
-                                }
+                            Spacer(minLength: 8)
+                            PatchPowerSwitch(
+                                isOn: menuAuthManager.isMenuActive,
+                                isLoading: menuAuthManager.isApplyingMenu,
+                                accessibilityLabel: language.text("menu.section_title")
+                            ) { enabled in
+                                menuAuthManager.setMenuActive(enabled, extraItems: extraItems, patchStore: store)
                             }
                         }
-                        .padding(12)
-                        .background(AppTheme.elevatedBackground.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                        Text(language.text("menu.modules_heading"))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .tracking(0.6)
-                            .foregroundStyle(AppTheme.accentSoft)
+                        Divider()
+                            .background(Color.white.opacity(0.08))
 
-                        VStack(spacing: 8) {
-                            ForEach(manifest.modules) { mod in
-                                let isModOn = menuAuthManager.isModuleEnabled(mod.id)
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 6) {
-                                            Text(mod.title)
-                                                .font(.system(size: 13, weight: .bold, design: .rounded))
-                                                .foregroundStyle(.white)
-                                            Text(mod.category)
-                                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                                                .foregroundStyle(AppTheme.accent)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(AppTheme.accent.opacity(0.14), in: Capsule())
-                                        }
-                                        Text(mod.detail)
-                                            .font(.system(size: 10, weight: .medium))
-                                            .foregroundStyle(AppTheme.subduedText)
-                                    }
-                                    Spacer(minLength: 8)
-                                    Toggle("", isOn: Binding(
-                                        get: { isModOn },
-                                        set: { menuAuthManager.setModuleEnabled($0, moduleID: mod.id) }
-                                    ))
-                                    .labelsHidden()
-                                    .tint(AppTheme.success)
-                                }
-                                .padding(12)
-                                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(language.text("menu.enter_key_title"))
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.white)
-                            Text(language.text("menu.enter_key_subtitle"))
-                                .font(.caption)
+                        HStack(spacing: 10) {
+                            Text(lic.keyMasked.isEmpty ? "—" : lic.keyMasked)
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.82))
+                            Text("·")
                                 .foregroundStyle(AppTheme.subduedText)
-
-                            if case .requiresKey(let errMsg) = menuAuthManager.phase, let errMsg, !errMsg.isEmpty {
-                                Text(errMsg)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(AppTheme.danger)
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(AppTheme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-
-                            HStack(spacing: 8) {
-                                TextField(language.text("menu.key_placeholder"), text: $menuKeyInput)
-                                    .textInputAutocapitalization(.characters)
-                                    .autocorrectionDisabled()
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(AppTheme.hairline, lineWidth: 1)
-                                    }
-                                Button {
-                                    if let clip = UIPasteboard.general.string {
-                                        menuKeyInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    }
-                                } label: {
-                                    Text(language.text("gate.paste_key"))
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(AppTheme.accentSoft)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 11)
-                                        .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                .buttonStyle(AppPressableStyle())
-                            }
-
+                            LiveLicenseCountdownText(
+                                expiresAt: menuAuthManager.licenseExpiresAt,
+                                isPermanent: lic.isPermanent,
+                                language: language
+                            )
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AppTheme.success)
+                            .monospacedDigit()
+                            Spacer(minLength: 4)
                             Button {
-                                menuAuthManager.submitKey(menuKeyInput)
+                                menuAuthManager.logout()
                             } label: {
-                                HStack(spacing: 8) {
-                                    if menuAuthManager.isSubmitting {
-                                        ProgressView().tint(AppTheme.pageBackground)
-                                    }
-                                    Text(language.text("gate.activate_button"))
-                                        .font(.subheadline.weight(.bold))
-                                }
-                                .foregroundStyle(AppTheme.pageBackground)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(
-                                    menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting
-                                        ? AppTheme.accent.opacity(0.45)
-                                        : AppTheme.accent,
-                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                )
+                                Text(language.text("gate.switch_key_short"))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(AppTheme.danger)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(AppTheme.danger.opacity(0.12), in: Capsule())
                             }
                             .buttonStyle(AppPressableStyle())
-                            .disabled(menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting)
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            AppRowIcon(
+                                systemName: "lock.shield.fill",
+                                tint: AppTheme.accent,
+                                symbolSize: 20,
+                                frameSize: 44
+                            )
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(language.text("menu.section_title"))
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text(language.text("menu.enter_key_subtitle"))
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(AppTheme.subduedText)
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 4)
+                        }
 
-                            if !keyAuthManager.deviceFP.isEmpty {
-                                HStack {
-                                    Text("\(language.text("gate.device_id_label")): \(keyAuthManager.deviceFP)")
-                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                        .foregroundStyle(AppTheme.subduedText)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Button {
-                                        UIPasteboard.general.string = keyAuthManager.deviceFP
-                                        copiedMenuFP = true
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                            copiedMenuFP = false
-                                        }
-                                    } label: {
-                                        Image(systemName: copiedMenuFP ? "checkmark" : "doc.on.doc")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(copiedMenuFP ? AppTheme.success : AppTheme.accentSoft)
-                                    }
-                                    .buttonStyle(.plain)
+                        if case .requiresKey(let errMsg) = menuAuthManager.phase, let errMsg, !errMsg.isEmpty {
+                            Text(errMsg)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(AppTheme.danger)
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppTheme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+
+                        HStack(spacing: 8) {
+                            TextField(language.text("menu.key_placeholder"), text: $menuKeyInput)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(AppTheme.hairline, lineWidth: 1)
                                 }
+                            Button {
+                                if let clip = UIPasteboard.general.string {
+                                    menuKeyInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                }
+                            } label: {
+                                Text(language.text("gate.paste_key"))
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(AppTheme.accentSoft)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 11)
+                                    .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(AppPressableStyle())
+                        }
+
+                        Button {
+                            menuAuthManager.submitKey(menuKeyInput)
+                        } label: {
+                            HStack(spacing: 8) {
+                                if menuAuthManager.isSubmitting {
+                                    ProgressView().tint(AppTheme.pageBackground)
+                                }
+                                Text(language.text("gate.activate_button"))
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(AppTheme.pageBackground)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting
+                                    ? AppTheme.accent.opacity(0.45)
+                                    : AppTheme.accent,
+                                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(AppPressableStyle())
+                        .disabled(menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting)
+
+                        if !keyAuthManager.deviceFP.isEmpty {
+                            HStack {
+                                Text("\(language.text("gate.device_id_label")): \(keyAuthManager.deviceFP)")
+                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(AppTheme.subduedText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Button {
+                                    UIPasteboard.general.string = keyAuthManager.deviceFP
+                                    copiedMenuFP = true
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                        copiedMenuFP = false
+                                    }
+                                } label: {
+                                    Image(systemName: copiedMenuFP ? "checkmark" : "doc.on.doc")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(copiedMenuFP ? AppTheme.success : AppTheme.accentSoft)
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -961,11 +954,6 @@ struct PatchProjectsView: View {
                         itemCard(item)
                     }
                 }
-            } else {
-                Text(language.text("menu.no_custom_files"))
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.subduedText)
-                    .padding(.horizontal, 4)
             }
         }
     }
@@ -1172,8 +1160,6 @@ private struct PatchProjectGridCard: View {
                         AppCardBorder(cornerRadius: 22)
                     }
                 }
-                .drawingGroup()
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
         }
     }
 }

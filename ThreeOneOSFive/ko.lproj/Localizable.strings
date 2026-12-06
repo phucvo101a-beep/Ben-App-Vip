@@ -716,3 +716,5 @@
 "menu.maintenance_blocked" = "이 프리셋은 ServerKey에서 점검 중으로 설정되어 있습니다.";
 "menu.modules_heading" = "PHUCVN EXE 메뉴 모듈";
 "menu.no_custom_files" = "추가한 .3105 메뉴 패키지가 아래에 표시됩니다.";
+"menu.toggle_active" = "켜짐 · 적용됨";
+"menu.toggle_inactive" = "꺼짐 · 켜서 적용";

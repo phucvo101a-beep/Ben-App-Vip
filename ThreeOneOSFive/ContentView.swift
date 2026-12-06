@@ -4,8 +4,10 @@ import UIKit
 struct ContentView: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var patchDraftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var patchStore: PatchProjectStore
+    @StateObject private var menuAuthManager = MenuAuthManager()
     @State private var tabNavigation: AppTabNavigationState
     @State private var activeUtilitySheet: RootUtilitySheet?
 
@@ -42,6 +44,7 @@ struct ContentView: View {
         .tint(AppTheme.accent)
         .preferredColorScheme(.dark)
         .imageScale(.medium)
+        .environmentObject(menuAuthManager)
         .onChange(of: patchDraftCoordinator.request?.id) { requestID in
             if requestID != nil { selectSection(AppSection.installed.rawValue) }
         }
@@ -49,9 +52,15 @@ struct ContentView: View {
             if requestID != nil { selectSection(AppSection.installed.rawValue) }
         }
         .onAppear {
+            menuAuthManager.startIfNeeded()
             var updatedNavigation = tabNavigation
             updatedNavigation.reconcileSelection(with: featureVisibility)
             tabNavigation = updatedNavigation
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                menuAuthManager.handleForegroundReturn()
+            }
         }
         .sheet(item: $activeUtilitySheet) { sheet in
             switch sheet {

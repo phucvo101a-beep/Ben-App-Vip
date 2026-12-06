@@ -235,8 +235,7 @@ struct StudioPanel<Content: View>: View {
                     }
                     .overlay { StudioGlassHighlight(cornerRadius: cornerRadius, intensity: 0.82) }
                     .overlay { AppCardBorder(cornerRadius: cornerRadius) }
-                    .drawingGroup()
-                    .shadow(color: .black.opacity(0.26), radius: 12, y: 6)
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
             }
     }
 }

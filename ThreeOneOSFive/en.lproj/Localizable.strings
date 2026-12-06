@@ -716,3 +716,5 @@
 "menu.maintenance_blocked" = "This preset is currently under maintenance on ServerKey.";
 "menu.modules_heading" = "PHUCVN EXE Menu Modules";
 "menu.no_custom_files" = "Imported .3105 menu packs will appear below.";
+"menu.toggle_active" = "Active · Applied";
+"menu.toggle_inactive" = "Off · Toggle to apply";

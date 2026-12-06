@@ -297,10 +297,14 @@ struct HomeDashboardView: View {
                         Text(language.text("gate.remaining_time_label"))
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(AppTheme.subduedText)
-                        Text(keyAuthManager.formattedRemainingTime(language: language))
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AppTheme.success)
-                            .monospacedDigit()
+                        LiveLicenseCountdownText(
+                            expiresAt: keyAuthManager.licenseExpiresAt,
+                            isPermanent: license.isPermanent,
+                            language: language
+                        )
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(AppTheme.success)
+                        .monospacedDigit()
                     }
 
                     Spacer(minLength: 8)

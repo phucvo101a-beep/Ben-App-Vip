@@ -456,10 +456,7 @@ enum ModSkin3DLoader {
 
                 var finalPositions = decodedMesh.positions
                 var finalNormals = decodedMesh.normals
-                let hasOutstretchedArms = finalPositions.contains { abs($0.x) > 0.58 && $0.y >= 0.72 && $0.y <= 1.48 }
-                if hasOutstretchedArms {
-                    relaxBindPoseArms(positions: &finalPositions, normals: &finalNormals)
-                }
+                relaxBindPose(positions: &finalPositions, normals: &finalNormals)
 
                 let ys = finalPositions.map(\.y)
                 let maxAbsX = finalPositions.reduce(Float(0)) { max($0, abs($1.x)) }
@@ -574,45 +571,87 @@ enum ModSkin3DLoader {
         return (minX, maxX, minY, maxY)
     }
 
-    private static func relaxBindPoseArms(positions: inout [SIMD3<Float>], normals: inout [SIMD3<Float>]) {
-        // Free Fire UMAMeshAssets export meshes in wide A-pose (|x| up to ~1.14m).
-        // Estimate the shoulder pivot from the deltoid region and fold arms downward into a natural standing lobby stance.
+    private static func relaxBindPose(positions: inout [SIMD3<Float>], normals: inout [SIMD3<Float>]) {
+        // Free Fire UMAMeshAssets export meshes in a wide rigging A-pose (arms out to |x| ~1.07m, ankles spread to |x| ~0.48m).
+        // Separate arm vertices (strictly above the underarm line so jacket hems/hips stay untouched) and leg vertices in raw
+        // coordinates before transforming so combined bodysuits and separate slots align cleanly in a natural standing stance.
+        let hasOutstretchedArms = positions.contains { abs($0.x) > 0.58 && $0.y >= 0.72 && $0.y <= 1.48 }
+        let hasSplayedLegs = positions.contains { $0.y < 0.55 && abs($0.x) > 0.15 }
+        guard hasOutstretchedArms || hasSplayedLegs else { return }
+
         var shoulderYSum: Float = 0
         var shoulderCount: Int = 0
-        for p in positions {
-            let ax = abs(p.x)
-            if ax >= 0.16 && ax <= 0.28 && p.y >= 1.05 && p.y <= 1.42 {
-                shoulderYSum += p.y
-                shoulderCount += 1
+        if hasOutstretchedArms {
+            for p in positions {
+                let ax = abs(p.x)
+                if ax >= 0.17 && ax <= 0.27 && p.y >= 1.20 && p.y <= 1.38 {
+                    shoulderYSum += p.y
+                    shoulderCount += 1
+                }
             }
         }
-        let detectedShoulderY = shoulderCount > 0 ? (shoulderYSum / Float(shoulderCount)) : 1.24
-        let shoulderY = min(1.32, max(1.16, detectedShoulderY))
-        let shoulderX: Float = 0.165
-        let transitionSpan: Float = 0.08
-        let maxCompress: Float = 0.18
-        let maxDownAngle: Float = 0.78
+        let detectedShoulderY = shoulderCount > 0 ? (shoulderYSum / Float(shoulderCount)) : 1.29
+        let shoulderY = min(1.33, max(1.23, detectedShoulderY))
+        let shoulderX: Float = 0.175
+        let armTransitionSpan: Float = 0.10
+        let maxArmCompress: Float = 0.24
+        let maxArmDownAngle: Float = 0.66
+
+        let hipY: Float = 0.88
+        let hipX: Float = 0.095
+        let maxLegInwardAngle: Float = 0.15
 
         for i in positions.indices {
             let p = positions[i]
             let ax = abs(p.x)
-            guard ax > shoulderX, p.y >= 0.72, p.y <= 1.48 else { continue }
-            let t = min(1.0, (ax - shoulderX) / transitionSpan)
             let sign: Float = p.x >= 0 ? 1.0 : -1.0
-            let px = sign * shoulderX
-            let scale = 1.0 - maxCompress * t
-            let dx = (p.x - px) * scale
-            let dy = (p.y - shoulderY) * scale
-            let angle = -maxDownAngle * sign * t
-            let c = cos(angle)
-            let s = sin(angle)
-            positions[i] = SIMD3<Float>(px + dx * c - dy * s, shoulderY + dx * s + dy * c, p.z)
 
-            if i < normals.count {
-                let n = normals[i]
-                let rotated = SIMD3<Float>(n.x * c - n.y * s, n.x * s + n.y * c, n.z)
-                let len = simd_length(rotated)
-                normals[i] = len > 0.0001 ? (rotated / len) : n
+            // 1. Arm relaxation (strictly above underarm boundary so torso hem, pockets, and waist never warp downward)
+            if hasOutstretchedArms, ax > shoulderX, p.y <= 1.48 {
+                let u = min(1.0, max(0.0, (ax - shoulderX) / 0.82))
+                let armMinY: Float = 1.15 - 0.42 * u
+                if p.y >= armMinY {
+                    let t = min(1.0, (ax - shoulderX) / armTransitionSpan)
+                    let px = sign * shoulderX
+                    let scale = 1.0 - maxArmCompress * t * u
+                    let dx = (p.x - px) * scale
+                    let dy = (p.y - shoulderY) * scale
+                    let angle = -maxArmDownAngle * sign * t
+                    let c = cos(angle)
+                    let s = sin(angle)
+                    positions[i] = SIMD3<Float>(
+                        px + dx * c - dy * s,
+                        shoulderY + dx * s + dy * c,
+                        p.z + 0.04 * (t * u)
+                    )
+                    if i < normals.count {
+                        let n = normals[i]
+                        let rotated = SIMD3<Float>(n.x * c - n.y * s, n.x * s + n.y * c, n.z)
+                        let len = simd_length(rotated)
+                        normals[i] = len > 0.0001 ? (rotated / len) : n
+                    }
+                    continue
+                }
+            }
+
+            // 2. Leg relaxation (disjoint from outstretched hands via ax <= 0.56 in raw A-pose)
+            if hasSplayedLegs, p.y < hipY, ax > 0.025, ax <= 0.56 {
+                let vy = min(1.0, (hipY - p.y) / 0.20)
+                let vx = min(1.0, (ax - 0.025) / 0.08)
+                let t = vy * vx
+                let px = sign * hipX
+                let dx = p.x - px
+                let dy = p.y - hipY
+                let angle = -maxLegInwardAngle * sign * t
+                let c = cos(angle)
+                let s = sin(angle)
+                positions[i] = SIMD3<Float>(px + dx * c - dy * s, hipY + dx * s + dy * c, p.z)
+                if i < normals.count {
+                    let n = normals[i]
+                    let rotated = SIMD3<Float>(n.x * c - n.y * s, n.x * s + n.y * c, n.z)
+                    let len = simd_length(rotated)
+                    normals[i] = len > 0.0001 ? (rotated / len) : n
+                }
             }
         }
     }

@@ -721,3 +721,5 @@
 "menu.maintenance_blocked" = "Tính năng này hiện đang bảo trì trên ServerKey.";
 "menu.modules_heading" = "Tính năng Menu PHUCVN EXE";
 "menu.no_custom_files" = "Tệp .3105 thuộc Menu bạn nhập thêm sẽ hiển thị ở bên dưới.";
+"menu.toggle_active" = "Đang bật · Đã áp dụng";
+"menu.toggle_inactive" = "Đã tắt · Gạt để áp dụng";
