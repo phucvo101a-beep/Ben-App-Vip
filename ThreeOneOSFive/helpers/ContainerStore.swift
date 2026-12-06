@@ -378,11 +378,11 @@ enum ContainerStore {
         at rootPath: String,
         nested: Bool
     ) -> [ApplicationBundleMetadata] {
-        _ = grantContainerAccess(rootPath)
+        let grantResult = grantContainerAccess(rootPath)
 
         let fileManager = FileManager.default
         guard let rootEntries = try? fileManager.contentsOfDirectory(atPath: rootPath) else {
-            log("browser: app-bundle metadata unavailable root=\(rootPath) grant=\(handle)")
+            log("browser: app-bundle metadata unavailable root=\(rootPath) grant=\(grantResult)")
             return []
         }
 

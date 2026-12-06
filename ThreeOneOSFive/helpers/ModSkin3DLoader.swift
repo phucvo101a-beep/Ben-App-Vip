@@ -1432,12 +1432,12 @@ private final class UnityBinaryReader {
         Double(bitPattern: try readUInt64())
     }
 
-    private func readFixedWidth<T>(_ type: T.Type) throws -> T {
+    private func readFixedWidth<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
         let size = MemoryLayout<T>.size
         guard offset + size <= data.count else {
             throw ModSkin3DLoaderError.invalidBundle
         }
-        var value: T!
+        var value: T = 0
         _ = withUnsafeMutableBytes(of: &value) { dst in
             data.copyBytes(to: dst, from: offset..<(offset + size))
         }

@@ -489,12 +489,21 @@ private struct ModSkinSceneKitRepresentable: UIViewRepresentable {
         guard let pivot = coordinator.characterPivot else { return }
         pivot.childNodes.forEach { $0.removeFromParentNode() }
 
+        let textureCache: ModSkinSceneTextureCache
+        if let existing = coordinator.textureCache {
+            textureCache = existing
+        } else {
+            let created = ModSkinSceneTextureCache()
+            coordinator.textureCache = created
+            textureCache = created
+        }
+
         let characterNode = ModSkin3DLoader.buildSCNNode(
             model: model,
             visibleCategories: visibleCategories,
             wireframe: wireframe,
             metalDevice: view.device,
-            textureCache: coordinator.textureCache
+            textureCache: textureCache
         )
         let groundOffset = -min(0, model.parts.map(\.minY).min() ?? 0)
         characterNode.position = SCNVector3(-model.boundingCenter.x, groundOffset, -model.boundingCenter.z)
@@ -551,9 +560,8 @@ private struct ModSkinSceneKitRepresentable: UIViewRepresentable {
         }
     }
 
-    @MainActor
     final class Coordinator {
-        let textureCache = ModSkinSceneTextureCache()
+        var textureCache: ModSkinSceneTextureCache?
         weak var characterPivot: SCNNode?
         weak var cameraNode: SCNNode?
         weak var pedestalRingMaterial: SCNMaterial?
