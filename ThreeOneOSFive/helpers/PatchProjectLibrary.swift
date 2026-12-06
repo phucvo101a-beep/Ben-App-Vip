@@ -125,22 +125,40 @@ enum BundledPatchCatalog {
         ("805CE88A-0A16-4130-9052-95CEBC80C604", .ffth, .esp, "ĐỊNH VỊ QUẦN ÁO"),
         ("E3706C17-A1BB-4DB8-B99E-C957D0D28FED", .ffth, .esp, "ANTENA ESP"),
 
-        // FFMAX — AIM (8 gói, không có AIM BODY)
-        ("213B10A8-8F0C-4BAB-8614-47181E823144", .ffmax, .aim, "CÂN CHECK R8 ANTENA"),
-        ("A2BDF180-601A-4BAF-99F7-1353C3C98EC9", .ffmax, .aim, "CÂN CHECK R8"),
-        ("BB5F8386-E13D-40C9-B193-0BE7F207A01C", .ffmax, .aim, "AIM HEAD ANTENA"),
-        ("D67D1053-FC45-4D6E-BE7E-807CED58942F", .ffmax, .aim, "AIM HEAD"),
-        ("B64D788F-8138-4044-85C3-720A1298C3A0", .ffmax, .aim, "AIM DRAG 85% ANTENA"),
-        ("5B3136F1-C30B-4791-A033-0D22081BFA36", .ffmax, .aim, "AIM NECK ANTENA"),
-        ("DBB4B35B-84A4-46B9-8C51-B530A3B5A66C", .ffmax, .aim, "AIM NECK"),
-        ("36428EBB-1C3F-4E67-9703-16C9A63DEDC7", .ffmax, .aim, "AIM DRAG"),
+        // FFMAX — AIM (8 gói từ filegocffm, không có AIM BODY)
+        ("D60DFF28-7810-4B39-9B16-5AC40E81CD33", .ffmax, .aim, "CÂN CHECK R8 ANTENA"),
+        ("BF8471CF-4095-486E-9E40-E5640272EE1D", .ffmax, .aim, "CÂN CHECK R8"),
+        ("78CF0D79-D7BF-4965-91B6-846437DCD4CD", .ffmax, .aim, "AIM HEAD ANTENA"),
+        ("94895017-EFFC-4C63-8911-B6F977B6DE5B", .ffmax, .aim, "AIM HEAD"),
+        ("90CDE3CA-5987-49CD-B2FB-E23E75D1F367", .ffmax, .aim, "AIM DRAG 85% ANTENA"),
+        ("8AEDA114-2504-4038-AA80-9D4B9B891CD2", .ffmax, .aim, "AIM NECK ANTENA"),
+        ("9DAACE07-BE1B-480B-97FD-BA0D336747C3", .ffmax, .aim, "AIM NECK"),
+        ("6A5C8F00-7119-4C60-A1D4-D8FACEE7B612", .ffmax, .aim, "AIM DRAG"),
 
-        // FFMAX — ESP (4 gói)
-        ("95981D93-AB60-4790-B822-46DBF3CD1060", .ffmax, .esp, "ĐỊNH VỊ SÚNG KEO"),
-        ("1348CA81-A252-4D53-92CB-D7807B0AF4A0", .ffmax, .esp, "CHAMS NHÂN VẬT"),
-        ("A88DFEF4-BC11-48BF-963C-1971A788C520", .ffmax, .esp, "ĐỊNH VỊ QUẦN ÁO"),
-        ("01D4D010-F82C-40E4-A8CA-ADBAB3CB9E0B", .ffmax, .esp, "ANTENA ESP")
+        // FFMAX — ESP (4 gói từ filegocffm)
+        ("9EA99337-AF8C-4019-9AF8-79E21E315035", .ffmax, .esp, "ĐỊNH VỊ SÚNG KEO"),
+        ("A9E27032-CF08-42E7-8DDC-6641798303A7", .ffmax, .esp, "CHAMS NHÂN VẬT"),
+        ("9E9420B4-8CE1-4E96-9EE9-98671FD598A8", .ffmax, .esp, "ĐỊNH VỊ QUẦN ÁO"),
+        ("BC8CA3DE-E85F-4C34-8CC1-44CA0048ACC1", .ffmax, .esp, "ANTENA ESP")
     ]
+
+    static let retiredBundledIDs: Set<UUID> = {
+        let oldStrings = [
+            "213B10A8-8F0C-4BAB-8614-47181E823144",
+            "A2BDF180-601A-4BAF-99F7-1353C3C98EC9",
+            "BB5F8386-E13D-40C9-B193-0BE7F207A01C",
+            "D67D1053-FC45-4D6E-BE7E-807CED58942F",
+            "B64D788F-8138-4044-85C3-720A1298C3A0",
+            "5B3136F1-C30B-4791-A033-0D22081BFA36",
+            "DBB4B35B-84A4-46B9-8C51-B530A3B5A66C",
+            "36428EBB-1C3F-4E67-9703-16C9A63DEDC7",
+            "95981D93-AB60-4790-B822-46DBF3CD1060",
+            "1348CA81-A252-4D53-92CB-D7807B0AF4A0",
+            "A88DFEF4-BC11-48BF-963C-1971A788C520",
+            "01D4D010-F82C-40E4-A8CA-ADBAB3CB9E0B"
+        ]
+        return Set(oldStrings.compactMap { UUID(uuidString: $0) })
+    }()
 
     private static let entriesByID: [UUID: Entry] = {
         var result: [UUID: Entry] = [:]
@@ -666,14 +684,27 @@ enum PatchProjectLibrary {
         }
 
         var seenFilenames = Set<String>()
-        var pendingURLs: [(url: URL, filename: String, markerURL: URL)] = []
+        var pendingURLs: [(url: URL, filename: String, markerURL: URL, data: Data, summary: PatchPackageSummary)] = []
         for bundledURL in bundledURLs {
             let filename = bundledURL.lastPathComponent
             guard seenFilenames.insert(filename).inserted else { continue }
             let markerURL = seededRoot.appendingPathComponent(filename)
-            if !fileManager.fileExists(atPath: markerURL.path) {
-                pendingURLs.append((bundledURL, filename, markerURL))
+            let markerExists = fileManager.fileExists(atPath: markerURL.path)
+            if markerExists && gameCategory != .ffmax {
+                continue
             }
+            guard let data = try? readPackage(at: bundledURL),
+                  let summary = try? PatchPackageCodec.inspect(data) else {
+                continue
+            }
+            if markerExists {
+                let recordedText = (try? String(contentsOf: markerURL, encoding: .utf8))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if UUID(uuidString: recordedText) == summary.packageID {
+                    continue
+                }
+            }
+            pendingURLs.append((bundledURL, filename, markerURL, data, summary))
         }
 
         guard !pendingURLs.isEmpty else {
@@ -694,27 +725,31 @@ enum PatchProjectLibrary {
             for url in existingURLs where url.pathExtension.lowercased() == "3105" {
                 if let data = try? readPackage(at: url),
                    let summary = try? PatchPackageCodec.inspect(data) {
-                    existingIDs.insert(summary.packageID)
+                    if BundledPatchCatalog.retiredBundledIDs.contains(summary.packageID) {
+                        try? fileManager.removeItem(at: url)
+                        invalidateCache(forPath: url.path)
+                    } else {
+                        existingIDs.insert(summary.packageID)
+                    }
                 }
             }
         }
 
         for entry in pendingURLs {
             do {
-                let data = try readPackage(at: entry.url)
-                let summary = try PatchPackageCodec.inspect(data)
-                if !existingIDs.contains(summary.packageID) {
+                if !existingIDs.contains(entry.summary.packageID) {
                     let rawBaseName = (entry.filename as NSString).deletingPathExtension
                     let destination = nextAvailablePackageURL(
                         in: root,
                         baseName: rawBaseName.isEmpty ? "Patch" : rawBaseName,
                         fileManager: fileManager
                     )
-                    try data.write(to: destination, options: [.atomic, .completeFileProtection])
+                    try entry.data.write(to: destination, options: [.atomic, .completeFileProtection])
                     invalidateCache(forPath: destination.path)
-                    existingIDs.insert(summary.packageID)
+                    existingIDs.insert(entry.summary.packageID)
                 }
-                try Data().write(to: entry.markerURL, options: [.atomic, .completeFileProtection])
+                let markerData = Data(entry.summary.packageID.uuidString.utf8)
+                try markerData.write(to: entry.markerURL, options: [.atomic, .completeFileProtection])
             } catch {
                 log("patch: failed to seed bundled package \(entry.filename)")
             }

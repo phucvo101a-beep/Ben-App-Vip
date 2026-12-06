@@ -151,8 +151,8 @@ final class PatchProjectStore: ObservableObject {
         applyOriginalFiles([file])
     }
 
-    func applyAllOriginalFiles() {
-        applyOriginalFiles(BundledOriginalFile.all)
+    func applyAllOriginalFiles(for gameCategory: PatchGameCategory = .ffvn) {
+        applyOriginalFiles(BundledOriginalFile.files(for: gameCategory))
     }
 
     private func applyOriginalFiles(_ files: [BundledOriginalFile]) {

@@ -472,14 +472,14 @@ struct PatchProjectsView: View {
                     Image(systemName: "arrow.uturn.backward.circle.fill")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(AppTheme.accentSoft)
-                    Text(language.text("original.section_title"))
+                    Text("\(language.text("original.section_title")) · \(selectedGameCategory.title)")
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .tracking(-0.2)
                         .foregroundStyle(.white)
                 }
                 Spacer(minLength: 6)
                 Button {
-                    store.applyAllOriginalFiles()
+                    store.applyAllOriginalFiles(for: selectedGameCategory)
                 } label: {
                     HStack(spacing: 5) {
                         if store.isApplyingAnyOriginalFile {
@@ -500,7 +500,7 @@ struct PatchProjectsView: View {
             }
 
             VStack(spacing: 10) {
-                ForEach(BundledOriginalFile.all) { file in
+                ForEach(BundledOriginalFile.files(for: selectedGameCategory)) { file in
                     originalFileCard(file)
                 }
             }
