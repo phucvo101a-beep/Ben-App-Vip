@@ -208,7 +208,7 @@ enum DevicePatchService {
             if fileManager.fileExists(atPath: target.path) {
                 let values = try target.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
                 guard values.isSymbolicLink != true, values.isDirectory != true else {
-                    throw PatchPackageError.symlinkUnsupported
+                    throw PatchPackageError.symbolicLinkUnsupported
                 }
             }
             try writeOriginalAtomically(data, to: target, fileManager: fileManager)
