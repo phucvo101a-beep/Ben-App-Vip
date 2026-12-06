@@ -177,6 +177,8 @@ struct PatchProjectsView: View {
                             }
                         }
 
+                        originalFilesSection
+
                         VStack(alignment: .leading, spacing: 12) {
                             StudioSectionHeading(title: language.text("repository.utilities"))
                             cleanerCard
@@ -436,6 +438,121 @@ struct PatchProjectsView: View {
         .buttonStyle(AppPressableStyle())
     }
 
+    private var originalFilesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.uturn.backward.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppTheme.accentSoft)
+                    Text(language.text("original.section_title"))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .tracking(-0.2)
+                        .foregroundStyle(.white)
+                }
+                Spacer(minLength: 6)
+                Button {
+                    store.applyAllOriginalFiles()
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.isApplyingAnyOriginalFile {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(AppTheme.pageBackground)
+                        }
+                        Text(language.text("original.apply_all"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                    }
+                    .foregroundStyle(AppTheme.pageBackground)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(AppTheme.accent, in: Capsule())
+                }
+                .buttonStyle(AppPressableStyle())
+                .disabled(store.isApplyingAnyOriginalFile)
+            }
+
+            VStack(spacing: 10) {
+                ForEach(BundledOriginalFile.all) { file in
+                    originalFileCard(file)
+                }
+            }
+        }
+    }
+
+    private func originalFileCard(_ file: BundledOriginalFile) -> some View {
+        let isApplying = store.isApplyingOriginalFile(file.id)
+        let sizeText = ByteCountFormatter.string(fromByteCount: file.byteCount, countStyle: .file)
+
+        return HStack(spacing: 12) {
+            AppRowIcon(
+                systemName: "doc.fill",
+                tint: AppTheme.accentSoft,
+                symbolSize: 17,
+                frameSize: 40
+            )
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(file.filename)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+
+                Text("\(file.bundleID) · \(sizeText)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AppTheme.subduedText)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 6)
+
+            Button {
+                store.applyOriginalFile(file)
+            } label: {
+                Group {
+                    if isApplying {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Text(language.text("original.apply_button"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(minWidth: 66, minHeight: 32)
+                .padding(.horizontal, 10)
+                .background(
+                    AppTheme.info.opacity(0.22),
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule()
+                        .strokeBorder(AppTheme.info.opacity(0.45), lineWidth: 1)
+                }
+            }
+            .buttonStyle(AppPressableStyle())
+            .disabled(store.isApplyingAnyOriginalFile)
+        }
+        .padding(13)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay { StudioGlassHighlight(cornerRadius: 20, intensity: 0.8) }
+                .overlay { AppCardBorder(cornerRadius: 20) }
+                .drawingGroup()
+                .shadow(color: .black.opacity(0.20), radius: 8, y: 4)
+        }
+    }
+
     private var wallpaperSymbol: String {
         if #available(iOS 18.0, *) {
             return "photo.on.rectangle.angled.fill"
@@ -616,33 +733,18 @@ struct PatchProjectsView: View {
                 }
                 .buttonStyle(AppPressableStyle())
 
-                if store.isToggling(item.id) {
-                    ProgressView()
-                        .frame(width: 44, height: 28)
-                        .padding(12)
-                } else {
-                    Toggle(
-                        isOn: Binding(
-                            get: { store.isApplied(item.id) },
-                            set: { enabled in
-                                store.setEnabled(enabled, for: item)
-                            }
-                        )
-                    ) {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                    .tint(AppTheme.success)
-                    .scaleEffect(0.82, anchor: .topTrailing)
-                    .padding(12)
-                    .accessibilityLabel(
-                        language.text(
-                            store.isApplied(item.id)
-                                ? "projects.toggle_disable_hint"
-                                : "projects.toggle_enable_hint"
-                        )
+                PatchPowerSwitch(
+                    isOn: store.isApplied(item.id),
+                    isLoading: store.isToggling(item.id),
+                    accessibilityLabel: language.text(
+                        store.isApplied(item.id)
+                            ? "projects.toggle_disable_hint"
+                            : "projects.toggle_enable_hint"
                     )
+                ) { enabled in
+                    store.setEnabled(enabled, for: item)
                 }
+                .padding(6)
             }
             .contextMenu {
                 Button(role: .destructive) {
@@ -732,7 +834,7 @@ private struct PatchProjectGridCard: View {
                     symbolSize: 18,
                     frameSize: 40
                 )
-                Spacer(minLength: 48)
+                Spacer(minLength: 64)
             }
 
             Spacer(minLength: 0)
@@ -950,21 +1052,16 @@ private struct PatchProjectDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        if store.isToggling(item.id) {
-                            ProgressView()
-                        } else {
-                            Toggle(
-                                isOn: Binding(
-                                    get: { isApplied },
-                                    set: { enabled in
-                                        store.setEnabled(enabled, for: item)
-                                    }
-                                )
-                            ) {
-                                EmptyView()
-                            }
-                            .labelsHidden()
-                            .tint(AppTheme.success)
+                        PatchPowerSwitch(
+                            isOn: isApplied,
+                            isLoading: store.isToggling(item.id),
+                            accessibilityLabel: language.text(
+                                isApplied
+                                    ? "projects.toggle_disable_hint"
+                                    : "projects.toggle_enable_hint"
+                            )
+                        ) { enabled in
+                            store.setEnabled(enabled, for: item)
                         }
                     }
                     .padding(.vertical, 4)
@@ -1678,16 +1775,72 @@ private struct ModSkinPreviewSection: View {
                     }
                 }
 
-                VStack(spacing: 6) {
-                    modSkinMetaRow(label: language.text("modskin.target_game"), value: info.targetGameLabel)
-                    modSkinMetaRow(
-                        label: language.text("modskin.asset_count"),
-                        value: "\(language.text("projects.files_count_short", Int64(project.rules.count))) · \(info.totalBytesText)"
-                    )
-                    modSkinMetaRow(label: language.text("modskin.skin_code"), value: info.skinSignature)
+                VStack(spacing: 10) {
+                    if info.previewImages.isEmpty {
+                        HStack(spacing: 10) {
+                            VStack(spacing: 6) {
+                                Image(systemName: "person.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(AppTheme.subduedText)
+                                    .frame(width: 42, height: 42)
+                                    .background(Color.white.opacity(0.06), in: Circle())
+                                Text(language.text("modskin.before_apply"))
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(AppTheme.subduedText)
+                                Text(language.text("modskin.default_alok"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(AppTheme.consoleBackground.opacity(0.8), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(AppTheme.success)
+
+                            VStack(spacing: 6) {
+                                Image(systemName: "tshirt.fill")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundStyle(AppTheme.success)
+                                    .frame(width: 42, height: 42)
+                                    .background(AppTheme.success.opacity(0.14), in: Circle())
+                                Text(language.text("modskin.after_apply"))
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(AppTheme.success)
+                                Text("#\(info.skinSignature)")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(AppTheme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(AppTheme.success.opacity(0.28), lineWidth: 1)
+                            }
+                        }
+
+                        Text(language.text("modskin.encrypted_note"))
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.subduedText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    VStack(spacing: 6) {
+                        modSkinMetaRow(label: language.text("modskin.target_game"), value: info.targetGameLabel)
+                        modSkinMetaRow(
+                            label: language.text("modskin.asset_count"),
+                            value: "\(language.text("projects.files_count_short", Int64(project.rules.count))) · \(info.totalBytesText)"
+                        )
+                        modSkinMetaRow(label: language.text("modskin.skin_code"), value: info.skinSignature)
+                    }
+                    .padding(10)
+                    .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .padding(10)
-                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .padding(.vertical, 4)
 
@@ -1822,6 +1975,72 @@ private struct ModSkinRuleInspectorSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct PatchPowerSwitch: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isOn: Bool
+    let isLoading: Bool
+    let accessibilityLabel: String
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        Button {
+            guard !isLoading else { return }
+            onToggle(!isOn)
+        } label: {
+            ZStack {
+                Capsule()
+                    .fill(
+                        isOn
+                            ? LinearGradient(
+                                colors: [AppTheme.success, AppTheme.success.opacity(0.82)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            : LinearGradient(
+                                colors: [Color.white.opacity(0.14), Color.white.opacity(0.08)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                    )
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                isOn ? Color.white.opacity(0.35) : Color.white.opacity(0.18),
+                                lineWidth: 1
+                            )
+                    }
+
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                } else {
+                    HStack {
+                        if isOn { Spacer(minLength: 0) }
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 24, height: 24)
+                            .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+                        if !isOn { Spacer(minLength: 0) }
+                    }
+                    .padding(.horizontal, 3)
+                }
+            }
+            .frame(width: 52, height: 30)
+            .padding(6)
+            .contentShape(Rectangle())
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78),
+                value: isOn
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoading)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(isOn ? "1" : "0")
     }
 }
 

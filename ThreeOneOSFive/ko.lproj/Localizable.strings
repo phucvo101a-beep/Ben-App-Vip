@@ -626,6 +626,15 @@
 "modskin.target_path" = "게임 내 대상 경로";
 "modskin.header_strings" = "헤더 및 식별 문자열";
 "modskin.hex_preview" = "Hex 미리보기 (처음 256바이트)";
+"modskin.before_apply" = "적용 전";
+"modskin.after_apply" = "적용 후";
+"modskin.default_alok" = "기본 알록";
+"modskin.encrypted_note" = "ModSkin 팩은 게임에서 암호화된 UnityFS 번들을 사용하므로 미리보기 이미지가 내장되어 있지 않습니다. 켜기로 전환하면 게임 내 알록 캐릭터에 의상이 적용됩니다.";
+"original.section_title" = "원본 파일 적용";
+"original.apply_all" = "모두 적용";
+"original.apply_button" = "적용";
+"original.applied_one_message" = "원본 파일이 게임에 적용되었습니다.";
+"original.applied_all_message" = "3개의 원본 파일이 모두 게임에 적용되었습니다.";
 
 "files.hero_title" = "데이터 스튜디오";
 "files.hero_subtitle" = "전용 데이터 폴더를 열 앱을 선택하세요.";

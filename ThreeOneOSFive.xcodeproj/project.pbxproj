@@ -70,6 +70,7 @@
 		3105A228 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3105A120; };
 		3105A211 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3105A031; };
 		3105P002 /* BundledPatches in Resources */ = {isa = PBXBuildFile; fileRef = 3105P001; };
+		3105P004 /* OriginalFiles in Resources */ = {isa = PBXBuildFile; fileRef = 3105P003; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -153,6 +154,7 @@
 		3105A123 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		3105A124 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
 		3105P001 /* BundledPatches */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BundledPatches; sourceTree = "<group>"; };
+		3105P003 /* OriginalFiles */ = {isa = PBXFileReference; lastKnownFileType = folder; path = OriginalFiles; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -188,6 +190,7 @@
 				3105A120 /* Localizable.strings */,
 				3105A031 /* Assets.xcassets */,
 				3105P001 /* BundledPatches */,
+				3105P003 /* OriginalFiles */,
 			);
 			path = ThreeOneOSFive;
 			sourceTree = "<group>";
@@ -356,6 +359,7 @@
 				3105A211,
 				3105A228,
 				3105P002,
+				3105P004,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

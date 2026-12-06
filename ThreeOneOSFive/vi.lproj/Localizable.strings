@@ -631,6 +631,15 @@
 "modskin.target_path" = "Đường dẫn đích trong game";
 "modskin.header_strings" = "Header & Chuỗi nhận diện";
 "modskin.hex_preview" = "Xem trước Hex (256 byte đầu)";
+"modskin.before_apply" = "TRƯỚC KHI ÁP DỤNG";
+"modskin.after_apply" = "SAU KHI ÁP DỤNG";
+"modskin.default_alok" = "Alok mặc định";
+"modskin.encrypted_note" = "Gói ModSkin dùng tệp UnityFS mã hóa bởi Free Fire nên không chứa ảnh 3D xem trước sẵn. Khi gạt Bật, trang phục sẽ hiển thị trực tiếp trong game trên nhân vật Alok.";
+"original.section_title" = "Áp dụng file gốc";
+"original.apply_all" = "Áp dụng tất cả";
+"original.apply_button" = "Áp dụng";
+"original.applied_one_message" = "Đã áp dụng file gốc vào trò chơi thành công.";
+"original.applied_all_message" = "Đã áp dụng toàn bộ 3 file gốc vào trò chơi thành công.";
 
 "files.hero_title" = "Kho dữ liệu";
 "files.hero_subtitle" = "Chọn ứng dụng để mở vùng dữ liệu riêng.";

@@ -64,24 +64,26 @@ struct ContentView: View {
     }
 
     private var compactLayout: some View {
-        ZStack {
-            AppPageBackground()
-            ForEach(featureVisibility.visibleSections) { section in
-                sectionContent(section)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(selectedVisibleSection == section ? 1 : 0)
-                    .allowsHitTesting(selectedVisibleSection == section)
-                    .accessibilityHidden(selectedVisibleSection != section)
-                    .zIndex(selectedVisibleSection == section ? 1 : 0)
-                    .transaction { $0.animation = nil }
+        VStack(spacing: 0) {
+            ZStack {
+                ForEach(featureVisibility.visibleSections) { section in
+                    sectionContent(section)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(selectedVisibleSection == section ? 1 : 0)
+                        .allowsHitTesting(selectedVisibleSection == section)
+                        .accessibilityHidden(selectedVisibleSection != section)
+                        .zIndex(selectedVisibleSection == section ? 1 : 0)
+                        .transaction { $0.animation = nil }
+                }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
             StudioTabBar(
                 sections: featureVisibility.visibleSections,
                 selectedTab: tabSelection
             )
         }
+        .background { AppPageBackground() }
         .patchStorePresentation(patchStore)
     }
 
@@ -202,100 +204,76 @@ private struct StudioTabBar: View {
     @Binding var selectedTab: Int
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 4) {
             ForEach(sections) { section in
                 let isSelected = selectedTab == section.rawValue
                 Button {
                     guard !isSelected else { return }
                     selectedTab = section.rawValue
                 } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 3) {
                         Image(systemName: section.systemImage)
-                            .font(.system(size: 17, weight: isSelected ? .bold : .medium))
+                            .font(.system(size: 14, weight: isSelected ? .bold : .medium))
                             .symbolRenderingMode(.hierarchical)
-                            .scaleEffect(isSelected ? 1.04 : 1)
                         Text(language.text(section.titleKey))
                             .font(.system(size: 9, weight: isSelected ? .bold : .medium, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.subduedText)
+                    .foregroundStyle(isSelected ? Color.white : AppTheme.subduedText.opacity(0.75))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 58)
+                    .frame(height: 42)
                     .background {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            Capsule()
                                 .fill(
                                     LinearGradient(
-                                        colors: [Color.white, AppTheme.accent, AppTheme.accentSoft],
+                                        colors: [
+                                            Color.white.opacity(0.22),
+                                            AppTheme.silverGlow.opacity(0.10)
+                                        ],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
                                 )
                                 .matchedGeometryEffect(id: "studio-tab-selection", in: selectionNamespace)
-                                .overlay(alignment: .top) {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.72))
-                                        .frame(width: 27, height: 1.2)
-                                        .padding(.top, 2)
-                                }
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.58), lineWidth: 0.8)
+                                    Capsule()
+                                        .strokeBorder(Color.white.opacity(0.36), lineWidth: 0.9)
                                 }
-                                .shadow(color: AppTheme.silverGlow.opacity(0.22), radius: 13, y: 4)
                         }
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(AppPressableStyle())
                 .accessibilityLabel(language.text(section.titleKey))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(8)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selectedTab)
+        .padding(4)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: selectedTab)
         .background {
-            RoundedRectangle(cornerRadius: 25, style: .continuous)
+            Capsule()
                 .fill(.ultraThinMaterial)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                    Capsule()
                         .fill(AppTheme.consoleBackground.opacity(0.82))
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.075), .clear, Color.black.opacity(0.16)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                    Capsule()
                         .strokeBorder(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.30), AppTheme.silverGlow.opacity(0.12), Color.white.opacity(0.055)],
+                                colors: [Color.white.opacity(0.24), AppTheme.silverGlow.opacity(0.10), Color.white.opacity(0.06)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.9
                         )
                 }
-                .shadow(color: .black.opacity(0.42), radius: 24, y: 10)
-                .shadow(color: AppTheme.silverGlow.opacity(0.045), radius: 12, y: -1)
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         }
-        .padding(.horizontal, 15)
-        .padding(.top, 8)
-        .padding(.bottom, 5)
-        .background {
-            LinearGradient(
-                colors: [AppTheme.pageBackground.opacity(0), AppTheme.pageBackground.opacity(0.97)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-        }
+        .padding(.horizontal, 26)
+        .padding(.top, 5)
+        .padding(.bottom, 4)
     }
 }

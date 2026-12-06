@@ -626,6 +626,15 @@
 "modskin.target_path" = "Target Path in Game";
 "modskin.header_strings" = "Header & Identifier Strings";
 "modskin.hex_preview" = "Hex Preview (First 256 Bytes)";
+"modskin.before_apply" = "BEFORE APPLY";
+"modskin.after_apply" = "AFTER APPLY";
+"modskin.default_alok" = "Default Alok";
+"modskin.encrypted_note" = "ModSkin packs use game-encrypted UnityFS bundles without embedded 3D thumbnails. Once toggled ON, the outfit appears directly on Alok inside Free Fire.";
+"original.section_title" = "Apply Original Files";
+"original.apply_all" = "Apply All";
+"original.apply_button" = "Apply";
+"original.applied_one_message" = "Original file applied to the game successfully.";
+"original.applied_all_message" = "All 3 original files applied to the game successfully.";
 
 "files.hero_title" = "Data Studio";
 "files.hero_subtitle" = "Choose an app to open its data container.";

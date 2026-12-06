@@ -53,6 +53,7 @@ final class PatchProjectStore: ObservableObject {
     @Published private(set) var items: [PatchLibraryItem] = []
     @Published private(set) var activeProjectIDs: Set<UUID> = []
     @Published private(set) var togglingProjectIDs: Set<UUID> = []
+    @Published private(set) var applyingOriginalFileIDs: Set<String> = []
     @Published private(set) var isBusy = false
     @Published var passwordRequest: PatchPasswordRequest?
     @Published var pendingForceRestore: PendingForceRestore?
@@ -96,6 +97,70 @@ final class PatchProjectStore: ObservableObject {
 
     func isToggling(_ projectID: UUID) -> Bool {
         togglingProjectIDs.contains(projectID)
+    }
+
+    func isApplyingOriginalFile(_ fileID: String) -> Bool {
+        applyingOriginalFileIDs.contains(fileID)
+    }
+
+    var isApplyingAnyOriginalFile: Bool {
+        !applyingOriginalFileIDs.isEmpty
+    }
+
+    func applyOriginalFile(_ file: BundledOriginalFile) {
+        applyOriginalFiles([file])
+    }
+
+    func applyAllOriginalFiles() {
+        applyOriginalFiles(BundledOriginalFile.all)
+    }
+
+    private func applyOriginalFiles(_ files: [BundledOriginalFile]) {
+        let ids = Set(files.map(\.id))
+        guard applyingOriginalFileIDs.isDisjoint(with: ids) else { return }
+        applyingOriginalFileIDs.formUnion(ids)
+        let currentItems = items
+        let currentActiveIDs = Array(activeProjectIDs)
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                try DevicePatchService.applyOriginalFiles(
+                    files,
+                    activeProjectIDs: currentActiveIDs
+                )
+                let refreshedActive = Self.computeActiveProjectIDs(from: currentItems)
+                await self?.finishApplyOriginalFiles(
+                    ids: ids,
+                    activeIDs: refreshedActive,
+                    count: files.count
+                )
+            } catch let error as PatchPackageError {
+                await self?.failApplyOriginalFiles(ids: ids, error: error)
+            } catch {
+                await self?.failApplyOriginalFiles(ids: ids, error: .applyFailed)
+            }
+        }
+    }
+
+    private func finishApplyOriginalFiles(
+        ids: Set<String>,
+        activeIDs: Set<UUID>,
+        count: Int
+    ) {
+        applyingOriginalFileIDs.subtract(ids)
+        activeProjectIDs = activeIDs
+        alert = PatchStoreAlert(
+            titleKey: "common.done",
+            messageKey: count > 1 ? "original.applied_all_message" : "original.applied_one_message"
+        )
+    }
+
+    private func failApplyOriginalFiles(
+        ids: Set<String>,
+        error: PatchPackageError
+    ) {
+        applyingOriginalFileIDs.subtract(ids)
+        present(error)
     }
 
     func refreshActivationStates() {
