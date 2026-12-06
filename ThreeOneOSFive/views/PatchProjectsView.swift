@@ -26,13 +26,11 @@ struct PatchProjectsView: View {
     @State private var showWallpaperImporter = false
     @State private var showCleaner = false
     @State private var wallpaperPackages: [WallpaperStagedPackage] = []
-    @State private var wallpaperImportFeedback: WallpaperImportFeedback?
-    @State private var wallpaperPendingDeletion: WallpaperStagedPackage?
+    @State private var activeAlert: PatchProjectsAlert?
     @State private var isImportingWallpapers = false
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
     @State private var selectedCategory: PatchLibraryCategory = .aim
-    @State private var maintenanceFeedback: WallpaperImportFeedback?
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
@@ -165,7 +163,7 @@ struct PatchProjectsView: View {
                                             .buttonStyle(AppPressableStyle())
                                             .contextMenu {
                                                 Button(role: .destructive) {
-                                                    wallpaperPendingDeletion = package
+                                                    activeAlert = .wallpaperDelete(package)
                                                 } label: {
                                                     Label(
                                                         language.text("common.delete"),
@@ -289,34 +287,29 @@ struct PatchProjectsView: View {
                 )
                 .ignoresSafeArea()
             }
-            .alert(item: $maintenanceFeedback) { feedback in
-                Alert(
-                    title: Text(language.text(feedback.titleKey)),
-                    message: Text(feedback.message),
-                    dismissButton: .default(Text(language.text("common.ok")))
-                )
-            }
-            .alert(item: $wallpaperImportFeedback) { feedback in
-                Alert(
-                    title: Text(language.text(feedback.titleKey)),
-                    message: Text(feedback.message),
-                    dismissButton: .default(Text(language.text("common.ok")))
-                )
-            }
-            .alert(item: $wallpaperPendingDeletion) { package in
-                Alert(
-                    title: Text(language.text("wallpaper.delete_title")),
-                    message: Text(language.text(
-                        "wallpaper.delete_message",
-                        package.displayName
-                    )),
-                    primaryButton: .destructive(
-                        Text(language.text("common.delete"))
-                    ) {
-                        deleteWallpaperPackage(package)
-                    },
-                    secondaryButton: .cancel(Text(language.text("common.cancel")))
-                )
+            .alert(item: $activeAlert) { alert in
+                switch alert {
+                case .maintenance(let feedback), .wallpaperFeedback(let feedback):
+                    return Alert(
+                        title: Text(language.text(feedback.titleKey)),
+                        message: Text(feedback.message),
+                        dismissButton: .default(Text(language.text("common.ok")))
+                    )
+                case .wallpaperDelete(let package):
+                    return Alert(
+                        title: Text(language.text("wallpaper.delete_title")),
+                        message: Text(language.text(
+                            "wallpaper.delete_message",
+                            package.displayName
+                        )),
+                        primaryButton: .destructive(
+                            Text(language.text("common.delete"))
+                        ) {
+                            deleteWallpaperPackage(package)
+                        },
+                        secondaryButton: .cancel(Text(language.text("common.cancel")))
+                    )
+                }
             }
             .onAppear {
                 reloadWallpaperPackages()
@@ -582,10 +575,10 @@ struct PatchProjectsView: View {
             try WallpaperPackageStore.delete(package)
             reloadWallpaperPackages()
         } catch {
-            wallpaperImportFeedback = WallpaperImportFeedback(
+            activeAlert = .wallpaperFeedback(WallpaperImportFeedback(
                 titleKey: "wallpaper.operation_failed",
                 message: wallpaperErrorMessage(error)
-            )
+            ))
         }
     }
 
@@ -610,7 +603,7 @@ struct PatchProjectsView: View {
             DispatchQueue.main.async {
                 isImportingWallpapers = false
                 reloadWallpaperPackages()
-                wallpaperImportFeedback = WallpaperImportFeedback(
+                activeAlert = .wallpaperFeedback(WallpaperImportFeedback(
                     titleKey: failures.isEmpty
                         ? "wallpaper.import_done_title"
                         : "wallpaper.import_result_title",
@@ -620,7 +613,7 @@ struct PatchProjectsView: View {
                             Int64(imported)
                         )
                         : failures.joined(separator: "\n")
-                )
+                ))
             }
         }
     }
@@ -716,18 +709,19 @@ struct PatchProjectsView: View {
         }
     }
 
-    private func presetStatus(for item: PatchLibraryItem) -> SecPresetStatus? {
-        let bid = SecCoreBridge.bundleIDHex(forPresetFileName: item.packageURL.lastPathComponent)
-        return keyAuthManager.presetStatuses[bid]
+    private func maintenanceInfo(for item: PatchLibraryItem) -> (isMaintenance: Bool, message: String) {
+        PresetMaintenancePolicy.info(
+            for: item,
+            statuses: keyAuthManager.presetStatuses,
+            language: language
+        )
     }
 
     @ViewBuilder
     private func itemCard(_ item: PatchLibraryItem) -> some View {
-        let pStatus = presetStatus(for: item)
-        let isMaintenance = (pStatus?.status == "maintenance")
-        let maintenanceMsg = (pStatus?.message.isEmpty == false)
-            ? pStatus!.message
-            : language.text("menu.maintenance_blocked")
+        let maint = maintenanceInfo(for: item)
+        let isMaintenance = maint.isMaintenance
+        let maintenanceMsg = maint.message
         if item.isLocked {
             Button { store.requestUnlock(for: item) } label: {
                 PatchProjectGridCard(
@@ -762,6 +756,7 @@ struct PatchProjectsView: View {
                 PatchPowerSwitch(
                     isOn: store.isApplied(item.id),
                     isLoading: store.isToggling(item.id),
+                    isMaintenance: isMaintenance,
                     accessibilityLabel: language.text(
                         store.isApplied(item.id)
                             ? "projects.toggle_disable_hint"
@@ -769,10 +764,11 @@ struct PatchProjectsView: View {
                     )
                 ) { enabled in
                     if isMaintenance && enabled {
-                        maintenanceFeedback = WallpaperImportFeedback(
+                        UINotificationFeedbackGenerator().notificationOccurred(.error)
+                        activeAlert = .maintenance(WallpaperImportFeedback(
                             titleKey: "menu.maintenance_badge",
                             message: maintenanceMsg
-                        )
+                        ))
                     } else {
                         store.setEnabled(enabled, for: item)
                     }
@@ -820,6 +816,39 @@ struct PatchProjectsView: View {
     }
 
 
+}
+
+private enum PresetMaintenancePolicy {
+    static func info(
+        for item: PatchLibraryItem?,
+        statuses: [String: SecPresetStatus],
+        language: AppLanguage
+    ) -> (isMaintenance: Bool, message: String) {
+        guard let item else {
+            return (false, language.text("menu.maintenance_blocked"))
+        }
+        let bid = SecCoreBridge.bundleIDHex(forPresetFileName: item.packageURL.lastPathComponent)
+        let status = statuses[bid]
+        let isMaint = (status?.status == "maintenance")
+        let msg = (status?.message.isEmpty == false)
+            ? status!.message
+            : language.text("menu.maintenance_blocked")
+        return (isMaint, msg)
+    }
+}
+
+private enum PatchProjectsAlert: Identifiable {
+    case maintenance(WallpaperImportFeedback)
+    case wallpaperFeedback(WallpaperImportFeedback)
+    case wallpaperDelete(WallpaperStagedPackage)
+
+    var id: String {
+        switch self {
+        case .maintenance(let f): return "maint-\(f.id)"
+        case .wallpaperFeedback(let f): return "wp-\(f.id)"
+        case .wallpaperDelete(let p): return "del-\(p.id)"
+        }
+    }
 }
 
 private struct WallpaperImportFeedback: Identifiable {
@@ -887,14 +916,18 @@ private struct PatchProjectGridCard: View {
                     .multilineTextAlignment(.leading)
 
                 HStack(spacing: 4) {
-                    if isApplied {
-                        Circle()
-                            .fill(AppTheme.success)
-                            .frame(width: 6, height: 6)
+                    if isMaintenance {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(AppTheme.danger)
+                    } else if isApplied {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AppTheme.success)
                     }
                     Text(subtitleText)
-                        .font(.system(size: 9, weight: isApplied ? .bold : .medium))
-                        .foregroundStyle(isApplied ? AppTheme.success : AppTheme.subduedText)
+                        .font(.system(size: 9, weight: (isApplied || isMaintenance) ? .bold : .medium))
+                        .foregroundStyle(isMaintenance ? AppTheme.warning : (isApplied ? AppTheme.success : AppTheme.subduedText))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -906,7 +939,7 @@ private struct PatchProjectGridCard: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: isApplied
+                        colors: isApplied && !isMaintenance
                             ? [Color(red: 0.095, green: 0.165, blue: 0.135), AppTheme.consoleBackground]
                             : [AppTheme.elevatedBackground, AppTheme.consoleBackground],
                         startPoint: .topLeading,
@@ -915,7 +948,10 @@ private struct PatchProjectGridCard: View {
                 )
                 .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
                 .overlay {
-                    if isApplied {
+                    if isMaintenance {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(AppTheme.warning.opacity(0.38), lineWidth: 1.1)
+                    } else if isApplied {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .strokeBorder(AppTheme.success.opacity(0.45), lineWidth: 1.2)
                     } else {
@@ -1034,6 +1070,7 @@ extension View {
 
 private struct PatchProjectDetailView: View {
     @Environment(\.appLanguage) private var language
+    @EnvironmentObject private var keyAuthManager: KeyAuthManager
     @ObservedObject var store: PatchProjectStore
     let projectID: UUID
     @State private var showEditor = false
@@ -1059,6 +1096,14 @@ private struct PatchProjectDetailView: View {
         store.isApplied(projectID) || receipt != nil
     }
 
+    private var maintenanceInfo: (isMaintenance: Bool, message: String) {
+        PresetMaintenancePolicy.info(
+            for: item,
+            statuses: keyAuthManager.presetStatuses,
+            language: language
+        )
+    }
+
     private var isBusyAny: Bool {
         isWorking || store.isToggling(projectID)
     }
@@ -1070,11 +1115,39 @@ private struct PatchProjectDetailView: View {
     var body: some View {
         List {
             if let item, let project = item.project {
+                let maint = maintenanceInfo
+                if maint.isMaintenance {
+                    Section {
+                        HStack(spacing: 12) {
+                            AppRowIcon(
+                                systemName: "xmark.octagon.fill",
+                                tint: AppTheme.danger,
+                                symbolSize: 18,
+                                frameSize: 40
+                            )
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(language.text("menu.maintenance_badge"))
+                                    .font(.subheadline.weight(.heavy))
+                                    .foregroundStyle(AppTheme.warning)
+                                Text(maint.message)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
                 Section(language.text("projects.quick_toggle_section")) {
                     HStack(spacing: 12) {
                         AppRowIcon(
-                            systemName: isApplied ? "checkmark.shield.fill" : "power.circle",
-                            tint: isApplied ? AppTheme.success : AppTheme.accentSoft,
+                            systemName: maint.isMaintenance
+                                ? "xmark.circle.fill"
+                                : (isApplied ? "checkmark.circle.fill" : "power.circle"),
+                            tint: maint.isMaintenance
+                                ? AppTheme.danger
+                                : (isApplied ? AppTheme.success : AppTheme.accentSoft),
                             symbolSize: 18,
                             frameSize: 40
                         )
@@ -1082,21 +1155,30 @@ private struct PatchProjectDetailView: View {
                             Text(language.text(isApplied ? "projects.toggle_on_title" : "projects.toggle_off_title"))
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(.primary)
-                            Text(language.text("projects.toggle_subtitle"))
+                            Text(maint.isMaintenance ? maint.message : language.text("projects.toggle_subtitle"))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(maint.isMaintenance ? AppTheme.warning : .secondary)
                         }
                         Spacer(minLength: 8)
                         PatchPowerSwitch(
                             isOn: isApplied,
                             isLoading: store.isToggling(item.id),
+                            isMaintenance: maint.isMaintenance,
                             accessibilityLabel: language.text(
                                 isApplied
                                     ? "projects.toggle_disable_hint"
                                     : "projects.toggle_enable_hint"
                             )
                         ) { enabled in
-                            store.setEnabled(enabled, for: item)
+                            if maint.isMaintenance && enabled {
+                                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                                actionAlert = PatchStoreAlert(
+                                    titleKey: "menu.maintenance_badge",
+                                    rawMessage: maint.message
+                                )
+                            } else {
+                                store.setEnabled(enabled, for: item)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -1227,9 +1309,20 @@ private struct PatchProjectDetailView: View {
 
                 Section {
                     Button {
-                        showApplyConfirmation = true
+                        if maint.isMaintenance {
+                            UINotificationFeedbackGenerator().notificationOccurred(.error)
+                            actionAlert = PatchStoreAlert(
+                                titleKey: "menu.maintenance_badge",
+                                rawMessage: maint.message
+                            )
+                        } else {
+                            showApplyConfirmation = true
+                        }
                     } label: {
-                        actionLabel("patch.apply", systemImage: "checkmark.shield.fill")
+                        actionLabel(
+                            "patch.apply",
+                            systemImage: maint.isMaintenance ? "xmark.shield.fill" : "checkmark.shield.fill"
+                        )
                     }
                     .disabled(isBusyAny || receipt != nil)
 
@@ -1413,6 +1506,15 @@ private struct PatchProjectDetailView: View {
     }
 
     private func apply() {
+        let maint = maintenanceInfo
+        if maint.isMaintenance {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            actionAlert = PatchStoreAlert(
+                titleKey: "menu.maintenance_badge",
+                rawMessage: maint.message
+            )
+            return
+        }
         guard let item, let baseProject = item.project else { return }
         isWorking = true
         Task.detached(priority: .userInitiated) {
@@ -1929,35 +2031,65 @@ private struct PatchPowerSwitch: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isOn: Bool
     let isLoading: Bool
+    var isMaintenance: Bool = false
     let accessibilityLabel: String
     let onToggle: (Bool) -> Void
+
+    @State private var maintenanceRejected = false
+
+    private var trackGradient: LinearGradient {
+        if isMaintenance && !isOn {
+            return LinearGradient(
+                colors: [
+                    AppTheme.danger.opacity(maintenanceRejected ? 0.45 : 0.24),
+                    AppTheme.warning.opacity(maintenanceRejected ? 0.35 : 0.16)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        if isOn {
+            return LinearGradient(
+                colors: [AppTheme.success, AppTheme.success.opacity(0.82)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        return LinearGradient(
+            colors: [Color.white.opacity(0.14), Color.white.opacity(0.08)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var borderColor: Color {
+        if isMaintenance && !isOn {
+            return AppTheme.danger.opacity(maintenanceRejected ? 0.85 : 0.55)
+        }
+        return isOn ? Color.white.opacity(0.35) : Color.white.opacity(0.18)
+    }
 
     var body: some View {
         Button {
             guard !isLoading else { return }
+            if isMaintenance && !isOn {
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    maintenanceRejected = true
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        maintenanceRejected = false
+                    }
+                }
+            }
             onToggle(!isOn)
         } label: {
             ZStack {
                 Capsule()
-                    .fill(
-                        isOn
-                            ? LinearGradient(
-                                colors: [AppTheme.success, AppTheme.success.opacity(0.82)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            : LinearGradient(
-                                colors: [Color.white.opacity(0.14), Color.white.opacity(0.08)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                    )
+                    .fill(trackGradient)
                     .overlay {
                         Capsule()
-                            .strokeBorder(
-                                isOn ? Color.white.opacity(0.35) : Color.white.opacity(0.18),
-                                lineWidth: 1
-                            )
+                            .strokeBorder(borderColor, lineWidth: 1)
                     }
 
                 if isLoading {
@@ -1967,16 +2099,29 @@ private struct PatchPowerSwitch: View {
                 } else {
                     HStack {
                         if isOn { Spacer(minLength: 0) }
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: 24, height: 24)
-                            .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+                        ZStack {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 24, height: 24)
+                                .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+
+                            if isMaintenance && !isOn {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .black))
+                                    .foregroundStyle(AppTheme.danger)
+                            } else if isOn {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .black))
+                                    .foregroundStyle(AppTheme.success)
+                            }
+                        }
                         if !isOn { Spacer(minLength: 0) }
                     }
                     .padding(.horizontal, 3)
                 }
             }
             .frame(width: 52, height: 30)
+            .scaleEffect(maintenanceRejected ? 1.07 : 1.0)
             .padding(6)
             .contentShape(Rectangle())
             .animation(
@@ -1987,7 +2132,7 @@ private struct PatchPowerSwitch: View {
         .buttonStyle(.plain)
         .disabled(isLoading)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(isOn ? "1" : "0")
+        .accessibilityValue(isMaintenance && !isOn ? "maintenance" : (isOn ? "1" : "0"))
     }
 }
 

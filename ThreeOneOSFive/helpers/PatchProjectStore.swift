@@ -5,14 +5,24 @@ struct PatchStoreAlert: Identifiable {
     let titleKey: String
     let messageKey: String
     var messageArgument: String?
+    var rawMessage: String?
 
-    init(titleKey: String, messageKey: String, messageArgument: String? = nil) {
+    init(
+        titleKey: String,
+        messageKey: String = "",
+        messageArgument: String? = nil,
+        rawMessage: String? = nil
+    ) {
         self.titleKey = titleKey
         self.messageKey = messageKey
         self.messageArgument = messageArgument
+        self.rawMessage = rawMessage
     }
 
     func message(language: AppLanguage) -> String {
+        if let rawMessage, !rawMessage.isEmpty {
+            return rawMessage
+        }
         if let messageArgument {
             return language.text(messageKey, messageArgument)
         }
