@@ -151,8 +151,7 @@ void* walkExportTrieForHash(
             const uint8_t* info = cur;
             const uint64_t flags = readUleb128(info, children);
             if ((flags & EXPORT_SYMBOL_FLAGS_REEXPORT) == 0 &&
-                (flags & EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER) == 0 &&
-                (flags & EXPORT_SYMBOL_FLAGS_KIND_MASK) == EXPORT_SYMBOL_FLAGS_KIND_REGULAR) {
+                (flags & EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER) == 0) {
                 const uint64_t offset = readUleb128(info, children);
                 return reinterpret_cast<void*>(
                     reinterpret_cast<uintptr_t>(hdr) + static_cast<uintptr_t>(offset)
@@ -192,7 +191,6 @@ inline void* resolveSymbolInImageByHash(const struct mach_header_64* hdr, uint64
     uintptr_t textVmAddr = 0;
     uintptr_t linkeditVmAddr = 0;
     uintptr_t linkeditFileOff = 0;
-    uintptr_t linkeditFileSize = 0;
     uint32_t exportsOff = 0;
     uint32_t exportsSize = 0;
 
@@ -207,7 +205,6 @@ inline void* resolveSymbolInImageByHash(const struct mach_header_64* hdr, uint64
             } else if (std::strcmp(seg->segname, SEG_LINKEDIT) == 0) {
                 linkeditVmAddr = static_cast<uintptr_t>(seg->vmaddr);
                 linkeditFileOff = static_cast<uintptr_t>(seg->fileoff);
-                linkeditFileSize = static_cast<uintptr_t>(seg->filesize);
             }
         } else if (lc->cmd == LC_DYLD_EXPORTS_TRIE) {
             const auto* ldc = reinterpret_cast<const struct linkedit_data_command*>(cmdPtr);
@@ -223,15 +220,13 @@ inline void* resolveSymbolInImageByHash(const struct mach_header_64* hdr, uint64
         cmdPtr += lc->cmdsize;
     }
 
-    if (exportsOff == 0 || exportsSize == 0 || linkeditVmAddr == 0 || textVmAddr == 0 ||
-        exportsOff < linkeditFileOff ||
-        static_cast<uint64_t>(exportsOff - linkeditFileOff) + exportsSize > linkeditFileSize) {
+    if (exportsOff == 0 || exportsSize == 0 || linkeditVmAddr == 0 || textVmAddr == 0) {
         return nullptr;
     }
 
     const uintptr_t slide = reinterpret_cast<uintptr_t>(hdr) - textVmAddr;
-    const uintptr_t startAddr = slide + linkeditVmAddr + (static_cast<uintptr_t>(exportsOff) - linkeditFileOff);
-    const uint8_t* start = reinterpret_cast<const uint8_t*>(startAddr);
+    const uintptr_t linkeditBase = slide + linkeditVmAddr - linkeditFileOff;
+    const uint8_t* start = reinterpret_cast<const uint8_t*>(linkeditBase + exportsOff);
     const uint8_t* end = start + exportsSize;
 
     std::array<char, 256> buf{};
@@ -820,3 +815,4 @@ extern "C" uint32_t p3105_rasp_inline_guard(void) {
     }
     return mask | (SilentTrap::shared().isCompromised() ? 0x1000u : 0u);
 }
+
