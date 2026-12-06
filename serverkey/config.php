@@ -721,6 +721,7 @@ function normalizeKey(&$k) {
     if (!isset($k['status']) || $k['status'] === '') {
         $k['status'] = 'active';
     }
+    $k['bonus_seconds'] = max(0, intval($k['bonus_seconds'] ?? 0));
     if (!isset($k['devices']) || !is_array($k['devices'])) {
         $k['devices'] = [];
         if (!empty($k['used_by']) && is_string($k['used_by'])) {
@@ -737,6 +738,190 @@ function normalizeKey(&$k) {
         }
     }
     return $k;
+}
+
+function keyDurationSeconds($dur): ?int {
+    $d = strtolower(trim((string)$dur));
+    return match ($d) {
+        'permanent', 'lifetime', 'vv', 'forever' => null,
+        '1h', '1hour' => 3600,
+        '1d', '1day' => 86400,
+        '7d', '1w' => 7 * 86400,
+        '30d', '1m' => 30 * 86400,
+        '90d', '3m' => 90 * 86400,
+        '365d', '1y' => 365 * 86400,
+        default => 30 * 86400,
+    };
+}
+
+function isKeyPermanentRecord(array $k): bool {
+    if (keyDurationSeconds((string)($k['duration'] ?? '30d')) === null) {
+        return true;
+    }
+    $expDate = strtolower(trim((string)($k['expiry_date'] ?? '')));
+    $expAt = strtolower(trim((string)($k['expires_at'] ?? '')));
+    return $expDate === 'permanent' || $expAt === 'permanent';
+}
+
+function resolveKeyExpiryTs(array $k): int {
+    if (isKeyPermanentRecord($k)) {
+        return 0;
+    }
+    $expTs = isset($k['expiry_ts']) ? intval($k['expiry_ts']) : 0;
+    if ($expTs <= 0 && !empty($k['expiry_date']) && strtolower(trim((string)$k['expiry_date'])) !== 'permanent') {
+        $parsed = strtotime((string)$k['expiry_date']);
+        if ($parsed !== false) {
+            $expTs = $parsed;
+        }
+    }
+    if ($expTs <= 0 && !empty($k['expires_at']) && strtolower(trim((string)$k['expires_at'])) !== 'permanent') {
+        $parsed = strtotime((string)$k['expires_at']);
+        if ($parsed !== false) {
+            $expTs = $parsed;
+        }
+    }
+    if ($expTs <= 0 && (!empty($k['is_used']) || !empty($k['devices']))) {
+        $durSecs = keyDurationSeconds((string)($k['duration'] ?? '30d'));
+        $startStr = (string)($k['used_at'] ?? ($k['activated_at'] ?? ($k['devices'][0]['activated_at'] ?? '')));
+        if ($durSecs !== null && $startStr !== '') {
+            $startTs = strtotime($startStr);
+            if ($startTs !== false) {
+                $expTs = $startTs + $durSecs + max(0, intval($k['bonus_seconds'] ?? 0));
+            }
+        }
+    }
+    return max(0, $expTs);
+}
+
+function isKeyActiveNow(array $k, ?int $now = null): bool {
+    $now = $now ?? time();
+    $status = strtolower(trim((string)($k['status'] ?? 'active')));
+    if (in_array($status, ['revoked', 'banned', 'disabled'], true) || !empty($k['is_banned'])) {
+        return false;
+    }
+    if (isKeyPermanentRecord($k)) {
+        return false;
+    }
+    return resolveKeyExpiryTs($k) > $now;
+}
+
+function formatSecondsText(int $seconds): string {
+    $seconds = max(0, $seconds);
+    if ($seconds === 0) {
+        return '0 phút';
+    }
+    $days = intdiv($seconds, 86400);
+    $rem = $seconds % 86400;
+    $hours = intdiv($rem, 3600);
+    $mins = intdiv($rem % 3600, 60);
+    if ($days > 0) {
+        return $hours > 0 ? "{$days} ngày {$hours} giờ" : "{$days} ngày";
+    }
+    if ($hours > 0) {
+        return $mins > 0 ? "{$hours} giờ {$mins} phút" : "{$hours} giờ";
+    }
+    $mins = max(1, $mins);
+    return "{$mins} phút";
+}
+
+function formatKeyExpiryInfo(array $k, ?int $now = null): array {
+    $now = $now ?? time();
+    $status = strtolower(trim((string)($k['status'] ?? 'active')));
+    $bonusSecs = max(0, intval($k['bonus_seconds'] ?? 0));
+    if (in_array($status, ['revoked', 'banned', 'disabled'], true) || !empty($k['is_banned'])) {
+        return [
+            'state' => 'revoked',
+            'label' => 'Đã khóa / thu hồi',
+            'detail' => '',
+            'bonus_seconds' => $bonusSecs,
+            'expiry_ts' => resolveKeyExpiryTs($k),
+        ];
+    }
+    if (isKeyPermanentRecord($k)) {
+        return [
+            'state' => 'permanent',
+            'label' => 'Vĩnh viễn',
+            'detail' => 'Không giới hạn giờ',
+            'bonus_seconds' => 0,
+            'expiry_ts' => 0,
+        ];
+    }
+    $expTs = resolveKeyExpiryTs($k);
+    if ($expTs > $now) {
+        return [
+            'state' => 'running',
+            'label' => 'Còn ' . formatSecondsText($expTs - $now),
+            'detail' => 'Hết hạn: ' . date('d/m/Y H:i', $expTs),
+            'bonus_seconds' => $bonusSecs,
+            'expiry_ts' => $expTs,
+        ];
+    }
+    if ($expTs > 0) {
+        return [
+            'state' => 'expired',
+            'label' => 'Đã hết hạn',
+            'detail' => 'Hết lúc: ' . date('d/m/Y H:i', $expTs),
+            'bonus_seconds' => $bonusSecs,
+            'expiry_ts' => $expTs,
+        ];
+    }
+    return [
+        'state' => 'unused',
+        'label' => 'Chưa kích hoạt',
+        'detail' => $bonusSecs > 0 ? ('+' . formatSecondsText($bonusSecs) . ' dự phòng') : 'Chờ nhập lần đầu',
+        'bonus_seconds' => $bonusSecs,
+        'expiry_ts' => 0,
+    ];
+}
+
+function applyHoursToKeyRecord(
+    array &$k,
+    int $addSecs,
+    int $now,
+    bool $allowUnusedBonus = true,
+    bool $reviveExpired = false
+): string {
+    normalizeKey($k);
+    if ($addSecs <= 0) {
+        return 'invalid_amount';
+    }
+    $status = strtolower(trim((string)($k['status'] ?? 'active')));
+    if (in_array($status, ['revoked', 'banned', 'disabled'], true) || !empty($k['is_banned'])) {
+        return 'skipped_revoked';
+    }
+    if (isKeyPermanentRecord($k)) {
+        return 'skipped_permanent';
+    }
+
+    $expTs = resolveKeyExpiryTs($k);
+    $bonusSecs = max(0, intval($k['bonus_seconds'] ?? 0));
+
+    if ($expTs > $now) {
+        $newTs = $expTs + $addSecs + $bonusSecs;
+        $k['expiry_ts'] = $newTs;
+        $k['expiry_date'] = date('Y-m-d H:i:s', $newTs);
+        $k['expires_at'] = $k['expiry_date'];
+        $k['bonus_seconds'] = 0;
+        return 'extended_active';
+    }
+
+    if ($expTs > 0 && $expTs <= $now) {
+        if (!$reviveExpired) {
+            return 'skipped_expired';
+        }
+        $newTs = $now + $addSecs;
+        $k['expiry_ts'] = $newTs;
+        $k['expiry_date'] = date('Y-m-d H:i:s', $newTs);
+        $k['expires_at'] = $k['expiry_date'];
+        $k['bonus_seconds'] = 0;
+        return 'revived_expired';
+    }
+
+    if (!$allowUnusedBonus) {
+        return 'skipped_unused';
+    }
+    $k['bonus_seconds'] = $bonusSecs + $addSecs;
+    return 'added_unused_bonus';
 }
 
 function formatKeyDevicesLabel($k) {

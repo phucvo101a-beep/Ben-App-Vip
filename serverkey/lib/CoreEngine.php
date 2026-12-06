@@ -484,16 +484,27 @@ final class CoreEngine {
 
                 $durSecs = self::durationSeconds((string)($rec['duration'] ?? '30d'));
                 $isPerm = ($durSecs === null);
+                $bonusSecs = max(0, intval($rec['bonus_seconds'] ?? 0));
                 $expTs = isset($rec['expiry_ts']) ? intval($rec['expiry_ts']) : 0;
                 if ($expTs === 0 && !empty($rec['expiry_date']) && $rec['expiry_date'] !== 'permanent') {
                     $parsed = strtotime((string)$rec['expiry_date']);
                     if ($parsed !== false) $expTs = $parsed;
                 }
                 if (empty($rec['is_used']) && $expTs === 0 && !$isPerm) {
-                    $expTs = $now + $durSecs;
+                    $expTs = $now + $durSecs + $bonusSecs;
                     $rec['expiry_ts'] = $expTs;
                     $rec['expiry_date'] = date('Y-m-d H:i:s', $expTs);
+                    $rec['expires_at'] = $rec['expiry_date'];
+                    if ($bonusSecs > 0) {
+                        $rec['bonus_seconds'] = 0;
+                    }
                 } elseif ($expTs > 0) {
+                    if ($bonusSecs > 0 && !$isPerm) {
+                        $expTs += $bonusSecs;
+                        $rec['expiry_date'] = date('Y-m-d H:i:s', $expTs);
+                        $rec['expires_at'] = $rec['expiry_date'];
+                        $rec['bonus_seconds'] = 0;
+                    }
                     $rec['expiry_ts'] = $expTs;
                 }
                 if ($expTs > 0 && $now >= $expTs) {

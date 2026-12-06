@@ -313,6 +313,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
                 'devices' => [],
                 'expiry_date' => null,
                 'expiry_ts' => 0,
+                'bonus_seconds' => 0,
                 'is_used' => false,
                 'used_by' => null,
                 'used_at' => null,
@@ -381,6 +382,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
                 $k['expiry_date'] = null;
                 $k['expiry_ts'] = 0;
                 $k['expires_at'] = null;
+                $k['bonus_seconds'] = 0;
                 $k['status'] = 'active';
                 $k['is_banned'] = false;
                 addLog('admin', $actor, "Reset toàn bộ Key {$keyCode} về trạng thái ban đầu");
@@ -454,6 +456,114 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         }
         unset($k);
         saveKeys($keys);
+    }
+
+    // 7e. Cộng giờ cho Key lẻ (hỗ trợ key đang chạy, key chưa kích hoạt -> dự phòng, key hết hạn -> gia hạn từ bây giờ)
+    elseif ($act === 'extend_key_hours' || $act === 'extend_all_active_keys') {
+        $rawHours = str_replace(',', '.', trim((string)($_POST['add_hours'] ?? '0')));
+        $hoursVal = is_numeric($rawHours) ? floatval($rawHours) : 0.0;
+        $addSecs = (int)round($hoursVal * 3600);
+
+        if ($hoursVal <= 0 || $hoursVal > 8760 || $addSecs < 60) {
+            $error = 'Số giờ cộng thêm không hợp lệ (tối thiểu 0.1 giờ, tối đa 8760 giờ).';
+        } elseif ($act === 'extend_key_hours') {
+            $keyCode = strtoupper(trim((string)($_POST['key'] ?? '')));
+            if ($keyCode === '') {
+                $error = 'Vui lòng nhập hoặc chọn mã Key cần cộng giờ!';
+            } else {
+                $now = time();
+                $res = withLockedJson(KEYS_FILE, [], function (&$keys, &$dirty) use ($keyCode, $addSecs, $now) {
+                    foreach ($keys as &$k) {
+                        if (strcasecmp(trim((string)($k['key'] ?? '')), $keyCode) === 0) {
+                            $status = applyHoursToKeyRecord($k, $addSecs, $now, true, true);
+                            if (in_array($status, ['extended_active', 'revived_expired', 'added_unused_bonus'], true)) {
+                                $dirty = true;
+                            }
+                            return ['found' => true, 'status' => $status, 'record' => $k];
+                        }
+                    }
+                    unset($k);
+                    return ['found' => false, 'status' => 'not_found', 'record' => null];
+                });
+
+                $addedText = formatSecondsText($addSecs);
+                if (empty($res['found'])) {
+                    $error = "Không tìm thấy mã Key: {$keyCode}";
+                } else {
+                    $rec = $res['record'];
+                    $realKey = (string)($rec['key'] ?? $keyCode);
+                    switch ($res['status']) {
+                        case 'extended_active':
+                            addLog('EXTEND_KEY_HOURS', $actor, "Cộng +{$addedText} cho key đang chạy {$realKey} -> {$rec['expiry_date']}");
+                            $msg = "Đã cộng +{$addedText} cho Key {$realKey} (Hạn mới: {$rec['expiry_date']}).";
+                            break;
+                        case 'revived_expired':
+                            addLog('EXTEND_KEY_HOURS', $actor, "Gia hạn key hết hạn {$realKey} +{$addedText} -> {$rec['expiry_date']}");
+                            $msg = "Key {$realKey} đã hết hạn trước đó — đã cộng +{$addedText} tính từ hiện tại (Hạn mới: {$rec['expiry_date']}).";
+                            break;
+                        case 'added_unused_bonus':
+                            $bonusTotal = formatSecondsText(intval($rec['bonus_seconds'] ?? $addSecs));
+                            addLog('EXTEND_KEY_HOURS', $actor, "Cộng +{$addedText} dự phòng cho key chưa dùng {$realKey} (tổng dự phòng: {$bonusTotal})");
+                            $msg = "Key {$realKey} chưa kích hoạt — đã cộng +{$addedText} giờ dự phòng (Tổng dự phòng: {$bonusTotal}). Giờ sẽ tự động cộng khi kích hoạt lần đầu.";
+                            break;
+                        case 'skipped_permanent':
+                            $error = "Key {$realKey} là gói Vĩnh Viễn nên không cần cộng giờ.";
+                            break;
+                        case 'skipped_revoked':
+                            $error = "Key {$realKey} đang bị khóa/thu hồi! Hãy mở khóa Key trước khi cộng giờ.";
+                            break;
+                        default:
+                            $error = "Không thể cộng giờ cho Key {$realKey}.";
+                            break;
+                    }
+                }
+            }
+        } else {
+            // 7f. Cộng giờ hàng loạt cho TẤT CẢ Key đang hoạt động
+            $includeUnused = !empty($_POST['include_unused']);
+            $now = time();
+            $stats = withLockedJson(KEYS_FILE, [], function (&$keys, &$dirty) use ($addSecs, $now, $includeUnused) {
+                $counts = [
+                    'extended_active' => 0,
+                    'added_unused_bonus' => 0,
+                    'skipped_permanent' => 0,
+                    'skipped_expired' => 0,
+                    'skipped_revoked' => 0,
+                    'skipped_unused' => 0,
+                ];
+                foreach ($keys as &$k) {
+                    $st = applyHoursToKeyRecord($k, $addSecs, $now, $includeUnused, false);
+                    if (isset($counts[$st])) {
+                        $counts[$st]++;
+                    }
+                }
+                unset($k);
+                if ($counts['extended_active'] > 0 || $counts['added_unused_bonus'] > 0) {
+                    $dirty = true;
+                }
+                return $counts;
+            });
+
+            $addedText = formatSecondsText($addSecs);
+            $updatedTotal = $stats['extended_active'] + $stats['added_unused_bonus'];
+            if ($updatedTotal > 0) {
+                $parts = ["{$stats['extended_active']} key đang hoạt động"];
+                if ($includeUnused) {
+                    $parts[] = "{$stats['added_unused_bonus']} key chưa kích hoạt (+giờ dự phòng)";
+                }
+                $skipParts = [];
+                if (!$includeUnused && $stats['skipped_unused'] > 0) $skipParts[] = "{$stats['skipped_unused']} chưa dùng";
+                if ($stats['skipped_expired'] > 0) $skipParts[] = "{$stats['skipped_expired']} hết hạn";
+                if ($stats['skipped_permanent'] > 0) $skipParts[] = "{$stats['skipped_permanent']} vĩnh viễn";
+                if ($stats['skipped_revoked'] > 0) $skipParts[] = "{$stats['skipped_revoked']} đã khóa";
+                $skipNote = !empty($skipParts) ? ' (Bỏ qua: ' . implode(', ', $skipParts) . ')' : '';
+
+                addLog('EXTEND_ALL_KEYS', $actor, "Cộng +{$addedText} cho " . implode(' + ', $parts) . $skipNote);
+                $msg = "Đã cộng +{$addedText} cho " . implode(' và ', $parts) . " thành công!{$skipNote}";
+            } else {
+                $error = "Không có Key đang hoạt động nào phù hợp để cộng +{$addedText} (Bỏ qua: {$stats['skipped_unused']} chưa dùng, {$stats['skipped_expired']} hết hạn, {$stats['skipped_permanent']} vĩnh viễn, {$stats['skipped_revoked']} đã khóa).";
+            }
+        }
     }
 
     // 8. Cập nhật Cài đặt hệ thống
@@ -691,6 +801,13 @@ $totalUsers = count($allUsers);
 $activeUsers = count(array_filter($allUsers, function($u) { return !empty($u['is_active']); }));
 $totalKeys = count($allKeys);
 $unusedKeys = count(array_filter($allKeys, function($k) { return empty($k['is_used']); }));
+$nowTs = time();
+$activeRunningKeysCount = 0;
+foreach ($allKeys as $k) {
+    if (isKeyActiveNow($k, $nowTs)) {
+        $activeRunningKeysCount++;
+    }
+}
 $totalConnectedDevices = 0;
 foreach ($allKeys as $k) {
     if (!empty($k['devices']) && is_array($k['devices'])) {
@@ -770,7 +887,15 @@ foreach ($allKeys as $k) {
         .btn-primary:hover { background: #a855f7; }
         .btn-danger { background: rgba(239,68,68,0.2); color: #f87171; }
         .btn-danger:hover { background: #ef4444; color: #fff; }
+        .btn-success { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+        .btn-success:hover { background: #10b981; color: #fff; }
+        .btn-warning { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+        .btn-warning:hover { background: #f59e0b; color: #111827; }
         .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+        .hour-chip { background: rgba(6,182,212,0.12); color: #22d3ee; border: 1px solid rgba(6,182,212,0.28); border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+        .hour-chip:hover { background: rgba(6,182,212,0.28); color: #fff; }
+        .extend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+        .extend-subcard { background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md); padding: 16px; }
         .alert { padding: 12px 16px; border-radius: var(--radius-md); margin-bottom: 20px; font-size: 13.5px; }
         .alert-success { background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #6ee7b7; }
         .alert-error { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; }
@@ -1046,6 +1171,109 @@ foreach ($allKeys as $k) {
                 </div>
             <?php endif; ?>
 
+            <!-- CỘNG GIỜ CHO TẤT CẢ KEY ĐANG HOẠT ĐỘNG & KEY LẺ -->
+            <div class="content-card" style="border-color: rgba(16, 185, 129, 0.28);">
+                <div class="card-header">
+                    <span class="card-title">
+                        <i class="fa-solid fa-clock-rotate-left" style="color: #34d399;"></i> Cộng Giờ Gia Hạn Key (+ Giờ Hàng Loạt &amp; Key Lẻ)
+                    </span>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <span class="badge badge-active">
+                            <i class="fa-solid fa-bolt"></i> Đang hoạt động: <?= $activeRunningKeysCount ?> key
+                        </span>
+                        <span class="badge" style="background: rgba(245,158,11,0.15); color: #fbbf24;">
+                            <i class="fa-solid fa-sparkles"></i> Chưa kích hoạt: <?= $unusedKeys ?> key
+                        </span>
+                    </div>
+                </div>
+
+                <div class="extend-grid">
+                    <!-- CỘT 1: CỘNG GIỜ TẤT CẢ KEY ĐANG HOẠT ĐỘNG -->
+                    <div class="extend-subcard">
+                        <div style="font-weight: 700; font-size: 14px; color: #34d399; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-users-rays"></i> Cộng Giờ Tất Cả Key Đang Hoạt Động
+                        </div>
+                        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">
+                            Cộng nối tiếp số giờ vào hạn hiện tại của toàn bộ <strong style="color: #fff;"><?= $activeRunningKeysCount ?> key</strong> đang chạy (còn hạn, không khóa, không vĩnh viễn).
+                        </p>
+
+                        <form method="POST" onsubmit="return confirmBulkExtend(this, <?= (int)$activeRunningKeysCount ?>);">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="action" value="extend_all_active_keys">
+                            <input type="hidden" name="return_tab" value="keysTab">
+
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label class="form-label">Chọn nhanh / nhập số giờ cộng thêm</label>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                                    <?php foreach ([1, 2, 3, 6, 12, 24, 48, 72] as $presetH): ?>
+                                        <button type="button" class="hour-chip" onclick="setQuickHours('bulkAddHoursInput', <?= $presetH ?>)">+<?= $presetH ?>h</button>
+                                    <?php endforeach; ?>
+                                </div>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="number" id="bulkAddHoursInput" name="add_hours" class="form-input" value="2" min="0.1" max="8760" step="any" required style="font-weight: 700; color: #34d399;">
+                                    <span style="color: var(--text-muted); font-size: 13px; white-space: nowrap;">giờ</span>
+                                </div>
+                            </div>
+
+                            <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; margin-bottom: 14px; cursor: pointer;">
+                                <input type="checkbox" name="include_unused" value="1">
+                                <span>Cộng thêm vào giờ dự phòng cho cả key chưa kích hoạt (<?= $unusedKeys ?>)</span>
+                            </label>
+
+                            <button type="submit" class="btn btn-success" style="width: 100%; justify-content: center; padding: 10px 14px; font-weight: 700;">
+                                <i class="fa-solid fa-plus"></i> Cộng Giờ Tất Cả Key Đang Hoạt Động
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- CỘT 2: CỘNG GIỜ CHO KEY LẺ -->
+                    <div class="extend-subcard">
+                        <div style="font-weight: 700; font-size: 14px; color: #22d3ee; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-key"></i> Cộng Giờ Cho Key Lẻ
+                        </div>
+                        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">
+                            Key đang chạy sẽ cộng nối tiếp vào hạn cũ; key chưa kích hoạt sẽ cộng vào giờ dự phòng; key đã hết hạn sẽ gia hạn lại từ bây giờ.
+                        </p>
+
+                        <form method="POST">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="action" value="extend_key_hours">
+                            <input type="hidden" name="return_tab" value="keysTab">
+
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label class="form-label">Mã Key Lẻ Cần Cộng Giờ</label>
+                                <input type="text" id="singleExtendKeyInput" name="key" list="extendableKeysDatalist" class="form-input" placeholder="Nhập hoặc chọn mã PHUCVN-..." required autocomplete="off" style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #22d3ee;">
+                                <datalist id="extendableKeysDatalist">
+                                    <?php foreach (array_reverse($allKeys) as $optK):
+                                        if (isKeyPermanentRecord($optK)) continue;
+                                        $optInfo = formatKeyExpiryInfo($optK, $nowTs);
+                                    ?>
+                                        <option value="<?= htmlspecialchars($optK['key']) ?>"><?= htmlspecialchars($optInfo['label']) ?></option>
+                                    <?php endforeach; ?>
+                                </datalist>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom: 14px;">
+                                <label class="form-label">Số giờ cộng thêm cho Key này</label>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                                    <?php foreach ([1, 2, 3, 6, 12, 24, 48, 72] as $presetH): ?>
+                                        <button type="button" class="hour-chip" onclick="setQuickHours('singleAddHoursInput', <?= $presetH ?>)">+<?= $presetH ?>h</button>
+                                    <?php endforeach; ?>
+                                </div>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="number" id="singleAddHoursInput" name="add_hours" class="form-input" value="2" min="0.1" max="8760" step="any" required style="font-weight: 700; color: #22d3ee;">
+                                    <span style="color: var(--text-muted); font-size: 13px; white-space: nowrap;">giờ</span>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 10px 14px; font-weight: 700;">
+                                <i class="fa-solid fa-clock"></i> + Cộng Giờ Cho Key Lẻ Này
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
             <div class="content-card">
                 <div class="card-header">
                     <span class="card-title">
@@ -1077,10 +1305,13 @@ foreach ($allKeys as $k) {
                         <!-- Lọc trạng thái -->
                         <select id="filterKeyStatus" class="form-select" style="width: auto; height: 38px; font-size: 12.5px; padding: 0 12px;" onchange="filterKeys()">
                             <option value="all">⚡ Tất cả trạng thái</option>
+                            <option value="running">🟢 Đang hoạt động (còn hạn)</option>
                             <option value="unused">✨ Chưa dùng (0 máy)</option>
                             <option value="in_use">📱 Đang dùng</option>
                             <option value="full">🔒 Đã đủ máy</option>
                             <option value="infinite">♾️ Vô hạn máy</option>
+                            <option value="expired">⌛ Đã hết hạn</option>
+                            <option value="revoked">🚫 Đã khóa</option>
                         </select>
 
                         <!-- Lọc gói -->
@@ -1137,12 +1368,14 @@ foreach ($allKeys as $k) {
                                 } elseif ($devCount >= $maxDev) {
                                     $statusSlug = 'full';
                                 }
+                                $expInfo = formatKeyExpiryInfo($k, $nowTs);
                             ?>
                                 <tr class="key-row" 
                                     data-key="<?= strtolower(htmlspecialchars($k['key'])) ?>"
                                     data-duration="<?= strtolower(htmlspecialchars($k['duration'] ?? ($k['days'] ?? ''))) ?>"
                                     data-role="<?= strtolower(htmlspecialchars($k['role'] ?? 'vip')) ?>"
                                     data-status="<?= $statusSlug ?>"
+                                    data-life="<?= htmlspecialchars($expInfo['state']) ?>"
                                     data-hwids="<?= strtolower(htmlspecialchars($hwidsJoined)) ?>"
                                 >
                                     <td style="white-space: nowrap;">
@@ -1157,6 +1390,26 @@ foreach ($allKeys as $k) {
                                         <strong style="color: #38bdf8;">
                                             <?= formatDurationLabel($k['duration'] ?? ($k['days'] ?? 30)) ?>
                                         </strong>
+                                        <div style="margin-top: 4px; font-size: 11.5px; font-weight: 700; color: <?= $expInfo['state'] === 'running' ? '#34d399' : ($expInfo['state'] === 'expired' || $expInfo['state'] === 'revoked' ? '#f87171' : ($expInfo['state'] === 'permanent' ? '#c084fc' : '#fbbf24')) ?>;">
+                                            <?= htmlspecialchars($expInfo['label']) ?>
+                                        </div>
+                                        <?php if (!empty($expInfo['detail'])): ?>
+                                            <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 2px;">
+                                                <?= htmlspecialchars($expInfo['detail']) ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?php if ($expInfo['state'] !== 'permanent' && $expInfo['state'] !== 'revoked'): ?>
+                                            <form method="POST" style="display: inline-flex; align-items: center; gap: 4px; margin-top: 7px;" title="Cộng thêm giờ cho key lẻ này">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="extend_key_hours">
+                                                <input type="hidden" name="return_tab" value="keysTab">
+                                                <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
+                                                <input type="number" name="add_hours" value="1" min="0.1" max="8760" step="any" class="form-input" style="width: 58px; height: 26px; padding: 2px 6px; font-size: 11px; text-align: center;">
+                                                <button type="submit" class="btn btn-success btn-sm" style="padding: 3px 8px; font-size: 10.5px;">
+                                                    <i class="fa-solid fa-plus"></i> Giờ
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <span class="badge badge-vip"><?= strtoupper($k['role'] ?? 'VIP') ?></span>
@@ -1895,7 +2148,7 @@ foreach ($allKeys as $k) {
                                 <tr>
                                     <td style="font-size: 11.5px; color: var(--text-muted);"><?= htmlspecialchars((string)($l['time'] ?? '')) ?></td>
                                     <td>
-                                        <?php if ($logType === 'login_success' || $logType === 'KEY_ACTIVATED'): ?>
+                                        <?php if ($logType === 'login_success' || $logType === 'KEY_ACTIVATED' || str_starts_with($logType, 'EXTEND_')): ?>
                                             <span class="badge badge-active"><?= htmlspecialchars($logType) ?></span>
                                         <?php elseif (str_contains($logType, 'FAIL') || str_contains($logType, 'DENY') || str_contains($logType, 'TAMPER') || str_contains($logType, 'REPLAY')): ?>
                                             <span class="badge badge-blocked"><?= htmlspecialchars($logType) ?></span>
@@ -1936,10 +2189,14 @@ foreach ($allKeys as $k) {
                 var duration = row.getAttribute('data-duration') || '';
                 var role = row.getAttribute('data-role') || '';
                 var status = row.getAttribute('data-status') || '';
+                var life = row.getAttribute('data-life') || '';
                 var textContent = row.textContent.toLowerCase();
 
                 var matchesQuery = !query || key.includes(query) || hwids.includes(query) || textContent.includes(query);
-                var matchesStatus = (statusFilter === 'all') || (status === statusFilter);
+                var matchesStatus = (statusFilter === 'all')
+                    || ((statusFilter === 'running' || statusFilter === 'expired' || statusFilter === 'revoked')
+                        ? (life === statusFilter)
+                        : (status === statusFilter));
                 var matchesRole = (roleFilter === 'all') || (role === roleFilter);
 
                 var matchesDuration = true;
@@ -2025,6 +2282,25 @@ foreach ($allKeys as $k) {
             if (roleSelect) roleSelect.value = 'all';
             if (durationSelect) durationSelect.value = 'all';
             filterKeys();
+        }
+
+        function setQuickHours(inputId, hrs) {
+            var el = document.getElementById(inputId);
+            if (el) {
+                el.value = hrs;
+                el.focus();
+            }
+        }
+
+        function confirmBulkExtend(form, activeCount) {
+            var hoursInput = form.querySelector('input[name="add_hours"]');
+            var includeUnused = form.querySelector('input[name="include_unused"]')?.checked;
+            var hrs = hoursInput ? hoursInput.value : '1';
+            var msg = 'Cộng thêm +' + hrs + ' giờ cho toàn bộ ' + activeCount + ' Key đang hoạt động?';
+            if (includeUnused) {
+                msg += '\n(Bao gồm cả cộng giờ dự phòng cho key chưa kích hoạt)';
+            }
+            return confirm(msg);
         }
 
         function promptBanReason(form, hwid) {
