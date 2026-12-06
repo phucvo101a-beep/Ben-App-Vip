@@ -1698,52 +1698,109 @@ foreach ($allKeys as $k) {
                 <p style="font-size:13px;color:var(--text-muted);margin:0 0 14px 0;">
                     Chỉnh file nào còn dùng được để <strong>Đang ổn định</strong>, file nào lỗi/đang sửa chọn <strong>Bảo trì</strong>. File đặt Bảo trì sẽ tự khóa trên app iOS và không được cấp khóa giải mã từ server.
                 </p>
-                <form method="POST">
+                <?php
+                $presetGroupMeta = [
+                    'ffvn' => ['title' => 'FFVN', 'icon' => 'fa-gamepad', 'color' => '#a855f7'],
+                    'ffth' => ['title' => 'FFTH', 'icon' => 'fa-earth-asia', 'color' => '#06b6d4'],
+                    'ffm'  => ['title' => 'FFM',  'icon' => 'fa-bolt', 'color' => '#10b981'],
+                ];
+                $groupedPresets = ['ffvn' => [], 'ffth' => [], 'ffm' => []];
+                $groupedMaintCounts = ['ffvn' => 0, 'ffth' => 0, 'ffm' => 0];
+                foreach ($presetPoliciesView as $pItem) {
+                    $fnLower = strtolower((string)$pItem['file_name']);
+                    if (str_contains($fnLower, 'ff_thuong') || str_contains($fnLower, 'ffth')) {
+                        $gKey = 'ffth';
+                    } elseif (str_contains($fnLower, 'ff_max') || str_contains($fnLower, 'ffmax')) {
+                        $gKey = 'ffm';
+                    } else {
+                        $gKey = 'ffvn';
+                    }
+                    $groupedPresets[$gKey][] = $pItem;
+                    if (($pItem['status'] ?? 'stable') === 'maintenance') {
+                        $groupedMaintCounts[$gKey]++;
+                    }
+                }
+                ?>
+                <form method="POST" id="presetPoliciesForm">
                     <?= csrfField() ?>
                     <input type="hidden" name="action" value="save_preset_policies">
-                    <div class="table-responsive">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>TÊN MOD / FILE</th>
-                                    <th>TRẠNG THÁI</th>
-                                    <th>CHẾ ĐỘ HOẠT ĐỘNG</th>
-                                    <th>THÔNG BÁO BẢO TRÌ (HIỆN TRÊN APP)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($presetPoliciesView as $pItem):
-                                    $pFile = $pItem['file_name'];
-                                    $pLabel = $pItem['label'];
-                                    $isMaint = ($pItem['status'] === 'maintenance');
-                                    $rawMsg = trim((string)(($settings['preset_policies'][$pFile]['message'] ?? '')));
-                                ?>
-                                    <tr>
-                                        <td>
-                                            <strong><?= htmlspecialchars($pLabel) ?></strong>
-                                            <div style="font-size:11px;color:var(--text-muted);"><?= htmlspecialchars($pFile) ?></div>
-                                        </td>
-                                        <td>
-                                            <?= $isMaint
-                                                ? '<span class="badge badge-blocked">Đang bảo trì</span>'
-                                                : '<span class="badge badge-active">Đang ổn định</span>' ?>
-                                        </td>
-                                        <td>
-                                            <select name="preset_status[<?= htmlspecialchars($pFile) ?>]" class="form-input" style="min-width:165px;">
-                                                <option value="stable" <?= !$isMaint ? 'selected' : '' ?>>Đang ổn định</option>
-                                                <option value="maintenance" <?= $isMaint ? 'selected' : '' ?>>Bảo trì (Tạm khóa)</option>
-                                            </select>
-                                        </td>
-                                        <td>
-                                            <input type="text" name="preset_message[<?= htmlspecialchars($pFile) ?>]" class="form-input" value="<?= htmlspecialchars($rawMsg) ?>" placeholder="VD: Đang bảo trì cập nhật sau bản vá game...">
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px;padding:10px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:var(--radius-md);">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <?php foreach ($presetGroupMeta as $gKey => $gMeta):
+                                $gTotal = count($groupedPresets[$gKey]);
+                                $gMaint = $groupedMaintCounts[$gKey];
+                            ?>
+                                <button type="button"
+                                    class="btn btn-sm preset-cat-btn<?= $gKey === 'ffvn' ? ' active' : '' ?>"
+                                    data-preset-cat="<?= $gKey ?>"
+                                    onclick="switchPresetCategory('<?= $gKey ?>', this)"
+                                    style="<?= $gKey === 'ffvn' ? 'background:var(--primary);color:#fff;' : 'background:rgba(255,255,255,0.06);color:#cbd5e1;' ?>padding:7px 14px;">
+                                    <i class="fa-solid <?= $gMeta['icon'] ?>"></i>
+                                    <strong><?= $gMeta['title'] ?></strong>
+                                    <span style="opacity:0.8;font-size:11px;">(<?= $gTotal ?>)</span>
+                                    <?php if ($gMaint > 0): ?>
+                                        <span class="badge badge-blocked" style="font-size:10px;padding:2px 6px;margin-left:2px;"><?= $gMaint ?> bảo trì</span>
+                                    <?php endif; ?>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" class="btn btn-success btn-sm" onclick="bulkSetActivePresetCategory('stable')" title="Đặt toàn bộ file trong danh mục đang xem sang Đang ổn định">
+                                <i class="fa-solid fa-check"></i> Ổn định hết mục này
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="bulkSetActivePresetCategory('maintenance')" title="Đặt toàn bộ file trong danh mục đang xem sang Bảo trì">
+                                <i class="fa-solid fa-wrench"></i> Bảo trì hết mục này
+                            </button>
+                        </div>
                     </div>
+
+                    <?php foreach ($presetGroupMeta as $gKey => $gMeta): ?>
+                        <div id="presetPane_<?= $gKey ?>" class="preset-cat-pane" style="display: <?= $gKey === 'ffvn' ? 'block' : 'none' ?>;">
+                            <div class="table-responsive">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>TÊN MOD / FILE (<?= $gMeta['title'] ?>)</th>
+                                            <th>TRẠNG THÁI</th>
+                                            <th>CHẾ ĐỘ HOẠT ĐỘNG</th>
+                                            <th>THÔNG BÁO BẢO TRÌ (HIỆN TRÊN APP)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($groupedPresets[$gKey] as $pItem):
+                                            $pFile = $pItem['file_name'];
+                                            $pLabel = $pItem['label'];
+                                            $isMaint = ($pItem['status'] === 'maintenance');
+                                            $rawMsg = trim((string)(($settings['preset_policies'][$pFile]['message'] ?? '')));
+                                        ?>
+                                            <tr>
+                                                <td>
+                                                    <strong><?= htmlspecialchars($pLabel) ?></strong>
+                                                    <div style="font-size:11px;color:var(--text-muted);"><?= htmlspecialchars($pFile) ?></div>
+                                                </td>
+                                                <td>
+                                                    <?= $isMaint
+                                                        ? '<span class="badge badge-blocked">Đang bảo trì</span>'
+                                                        : '<span class="badge badge-active">Đang ổn định</span>' ?>
+                                                </td>
+                                                <td>
+                                                    <select name="preset_status[<?= htmlspecialchars($pFile) ?>]" class="form-input preset-status-select" style="min-width:165px;">
+                                                        <option value="stable" <?= !$isMaint ? 'selected' : '' ?>>Đang ổn định</option>
+                                                        <option value="maintenance" <?= $isMaint ? 'selected' : '' ?>>Bảo trì (Tạm khóa)</option>
+                                                    </select>
+                                                </td>
+                                                <td>
+                                                    <input type="text" name="preset_message[<?= htmlspecialchars($pFile) ?>]" class="form-input" value="<?= htmlspecialchars($rawMsg) ?>" placeholder="VD: Đang bảo trì cập nhật sau bản vá game...">
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                     <div style="margin-top:14px;">
-                        <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái File Mod</button>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu Trạng Thái File Mod (Cả 3 Danh Mục)</button>
                     </div>
                 </form>
             </div>
@@ -2327,6 +2384,37 @@ foreach ($allKeys as $k) {
             return true;
         }
 
+        function switchPresetCategory(catKey, btn) {
+            document.querySelectorAll('.preset-cat-pane').forEach(function(el) {
+                el.style.display = 'none';
+            });
+            document.querySelectorAll('.preset-cat-btn').forEach(function(el) {
+                el.classList.remove('active');
+                el.style.background = 'rgba(255,255,255,0.06)';
+                el.style.color = '#cbd5e1';
+            });
+            var target = document.getElementById('presetPane_' + catKey);
+            if (target) target.style.display = 'block';
+            if (btn) {
+                btn.classList.add('active');
+                btn.style.background = 'var(--primary)';
+                btn.style.color = '#fff';
+            }
+            try {
+                localStorage.setItem('admin_preset_cat', catKey);
+            } catch (e) {}
+        }
+
+        function bulkSetActivePresetCategory(targetStatus) {
+            var activeBtn = document.querySelector('.preset-cat-btn.active');
+            var catKey = activeBtn ? activeBtn.getAttribute('data-preset-cat') : 'ffvn';
+            var pane = document.getElementById('presetPane_' + catKey);
+            if (!pane) return;
+            pane.querySelectorAll('select.preset-status-select').forEach(function(sel) {
+                sel.value = targetStatus;
+            });
+        }
+
         function switchTab(tabId, btn) {
             document.querySelectorAll('.tab-pane').forEach(el => el.style.display = 'none');
             document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
@@ -2350,6 +2438,15 @@ foreach ($allKeys as $k) {
             var tabBtn = document.querySelector('.tab-btn[onclick*="' + savedTab + '"]');
             if (tabBtn) {
                 switchTab(savedTab, tabBtn);
+            }
+
+            var savedPresetCat = 'ffvn';
+            try {
+                savedPresetCat = localStorage.getItem('admin_preset_cat') || 'ffvn';
+            } catch (e) {}
+            var presetBtn = document.querySelector('.preset-cat-btn[data-preset-cat="' + savedPresetCat + '"]');
+            if (presetBtn) {
+                switchPresetCategory(savedPresetCat, presetBtn);
             }
 
             // Kích hoạt bộ lọc tìm kiếm key nếu có sẵn query
