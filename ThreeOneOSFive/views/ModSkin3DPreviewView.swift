@@ -463,7 +463,7 @@ private struct ModSkinSceneKitRepresentable: UIViewRepresentable {
     }
 
     private func setupPedestal(in scene: SCNScene, coordinator: Coordinator) {
-        let baseCylinder = SCNCylinder(radius: 0.78, height: 0.032)
+        let baseCylinder = SCNCylinder(radius: 0.66, height: 0.032)
         baseCylinder.radialSegmentCount = 48
         let baseMat = SCNMaterial()
         baseMat.lightingModel = .blinn
@@ -474,7 +474,7 @@ private struct ModSkinSceneKitRepresentable: UIViewRepresentable {
         baseNode.position = SCNVector3(0, -0.02, 0)
         scene.rootNode.addChildNode(baseNode)
 
-        let ring = SCNTorus(ringRadius: 0.78, pipeRadius: 0.008)
+        let ring = SCNTorus(ringRadius: 0.66, pipeRadius: 0.008)
         ring.ringSegmentCount = 64
         let ringMat = SCNMaterial()
         ringMat.lightingModel = .constant
@@ -528,9 +528,9 @@ private struct ModSkinSceneKitRepresentable: UIViewRepresentable {
             cameraPos = SCNVector3(0, midY + 0.04, dist)
         } else {
             let fullHeight = max(1.4, model.boundingHeight)
-            let midY = fullHeight * 0.52
+            let midY = fullHeight * 0.50
             targetPos = SCNVector3(0, midY, 0)
-            cameraPos = SCNVector3(0, midY + 0.08, fullHeight * 1.65)
+            cameraPos = SCNVector3(0, midY + 0.02, fullHeight * 1.48)
         }
 
         let apply = {

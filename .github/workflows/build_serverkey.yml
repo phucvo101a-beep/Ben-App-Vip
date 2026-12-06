@@ -1,0 +1,52 @@
+name: Build ServerKey Core & Package
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "serverkey/**"
+      - "serverkey_core/**"
+      - "scripts/build_serverkey.py"
+      - ".github/workflows/build_serverkey.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-serverkey:
+    name: Build serverkey_core (Linux x86_64) & Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build serverkey_core release binary
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path serverkey_core/Cargo.toml
+          strip -s serverkey_core/target/release/serverkey_core
+          ls -lh serverkey_core/target/release/serverkey_core
+
+      - name: Package serverkey distribution
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/serverkey-dist"
+          python3 scripts/build_serverkey.py \
+            --core-bin serverkey_core/target/release/serverkey_core \
+            --out "$OUT"
+          ls -lah "$OUT" "$OUT/bin"
+
+      - name: Upload serverkey bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: serverkey-bundle
+          path: ${{ runner.temp }}/serverkey-dist
+          if-no-files-found: error
+          retention-days: 7

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct ThreeOneOSFiveApp: App {
     @StateObject private var appState = AppState()
+    @StateObject private var keyAuthManager = KeyAuthManager()
     @StateObject private var languageStore = LanguageSettingsStore()
     @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator()
@@ -18,48 +19,70 @@ struct ThreeOneOSFiveApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                ContentView()
-                    .environmentObject(appState)
-                    .environmentObject(languageStore)
-                    .environmentObject(patchDraftCoordinator)
-                    .environmentObject(fileOperationCoordinator)
-                    .environmentObject(patchStore)
-                    .environment(\.appLanguage, languageStore.language)
-                    .environment(\.locale, languageStore.language.locale)
-                    .opacity(showOnboarding ? 0 : 1)
-                    .allowsHitTesting(!showOnboarding)
+            Group {
+                if case .unlocked(let ticket) = keyAuthManager.phase,
+                   SecCoreBridge.shared.isActiveTicketValid(ticket) {
+                    ZStack {
+                        ContentView()
+                            .environmentObject(appState)
+                            .environmentObject(keyAuthManager)
+                            .environmentObject(languageStore)
+                            .environmentObject(patchDraftCoordinator)
+                            .environmentObject(fileOperationCoordinator)
+                            .environmentObject(patchStore)
+                            .environment(\.appLanguage, languageStore.language)
+                            .environment(\.locale, languageStore.language.locale)
+                            .opacity(showOnboarding ? 0 : 1)
+                            .allowsHitTesting(!showOnboarding)
 
-                if showOnboarding {
-                    OnboardingView {
-                        OnboardingStore.markCompleted()
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
-                            showOnboarding = false
+                        if showOnboarding {
+                            OnboardingView {
+                                OnboardingStore.markCompleted()
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                                    showOnboarding = false
+                                }
+                                appState.detectSupport()
+                            }
+                            .environmentObject(languageStore)
+                            .environment(\.appLanguage, languageStore.language)
+                            .environment(\.locale, languageStore.language.locale)
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .opacity.combined(with: .scale(scale: 0.98))
+                            )
+                            .zIndex(1)
                         }
-                        appState.detectSupport()
                     }
-                    .environmentObject(languageStore)
-                    .environment(\.appLanguage, languageStore.language)
-                    .environment(\.locale, languageStore.language.locale)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .scale(scale: 0.98))
-                    )
-                    .zIndex(1)
+                    .onAppear {
+                        if !showOnboarding {
+                            appState.detectSupport()
+                        }
+                    }
+                    .onChange(of: scenePhase) { phase in
+                        if phase == .active {
+                            keyAuthManager.handleForegroundReturn()
+                            if !showOnboarding {
+                                appState.detectSupport()
+                            }
+                        }
+                    }
+                    .onOpenURL { url in
+                        patchDraftCoordinator.presentImport(url)
+                    }
+                } else {
+                    KeyGatekeeperView(manager: keyAuthManager)
+                        .environment(\.appLanguage, languageStore.language)
+                        .environment(\.locale, languageStore.language.locale)
                 }
             }
             .onAppear {
-                if !showOnboarding {
-                    appState.detectSupport()
-                }
+                keyAuthManager.startIfNeeded()
             }
             .onChange(of: scenePhase) { phase in
-                guard phase == .active, !showOnboarding else { return }
-                appState.detectSupport()
-            }
-            .onOpenURL { url in
-                patchDraftCoordinator.presentImport(url)
+                if phase == .active {
+                    keyAuthManager.handleForegroundReturn()
+                }
             }
             .preferredColorScheme(.dark)
         }

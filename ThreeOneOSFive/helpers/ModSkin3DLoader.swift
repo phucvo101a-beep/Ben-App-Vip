@@ -452,13 +452,19 @@ enum ModSkin3DLoader {
                     )
                 }
 
-                let ys = decodedMesh.positions.map(\.y)
+                var finalPositions = decodedMesh.positions
+                var finalNormals = decodedMesh.normals
+                if category == .top || category == .accessory {
+                    relaxBindPoseArms(positions: &finalPositions, normals: &finalNormals)
+                }
+
+                let ys = finalPositions.map(\.y)
                 let part = ModSkin3DPart(
                     id: "\(category.rawValue)-\(meshPID)",
                     category: category,
                     meshName: decodedMesh.meshName,
-                    positions: decodedMesh.positions,
-                    normals: decodedMesh.normals,
+                    positions: finalPositions,
+                    normals: finalNormals,
                     uvs: decodedMesh.uvs,
                     submeshes: resolvedSubmeshes,
                     minY: ys.min() ?? 0,
@@ -528,6 +534,39 @@ enum ModSkin3DLoader {
             if p.y > maxY { maxY = p.y }
         }
         return (minX, maxX, minY, maxY)
+    }
+
+    private static func relaxBindPoseArms(positions: inout [SIMD3<Float>], normals: inout [SIMD3<Float>]) {
+        // Free Fire UMAMeshAssets export tops in a wide A-pose (|x| up to ~1.07m).
+        // Smoothly fold and scale arm extension beyond each shoulder pivot into a natural standing silhouette.
+        let shoulderX: Float = 0.185
+        let shoulderY: Float = 1.285
+        let transitionSpan: Float = 0.14
+        let maxCompress: Float = 0.24
+        let maxDownAngle: Float = 0.52
+
+        for i in positions.indices {
+            let p = positions[i]
+            let ax = abs(p.x)
+            guard ax > shoulderX, p.y >= 0.72, p.y <= 1.44 else { continue }
+            let t = min(1.0, (ax - shoulderX) / transitionSpan)
+            let sign: Float = p.x >= 0 ? 1.0 : -1.0
+            let px = sign * shoulderX
+            let scale = 1.0 - maxCompress * t
+            let dx = (p.x - px) * scale
+            let dy = (p.y - shoulderY) * scale
+            let angle = -maxDownAngle * sign * t
+            let c = cos(angle)
+            let s = sin(angle)
+            positions[i] = SIMD3<Float>(px + dx * c - dy * s, shoulderY + dx * s + dy * c, p.z)
+
+            if i < normals.count {
+                let n = normals[i]
+                let rotated = SIMD3<Float>(n.x * c - n.y * s, n.x * s + n.y * c, n.z)
+                let len = simd_length(rotated)
+                normals[i] = len > 0.0001 ? (rotated / len) : n
+            }
+        }
     }
 
     private struct DecodedMeshRaw {

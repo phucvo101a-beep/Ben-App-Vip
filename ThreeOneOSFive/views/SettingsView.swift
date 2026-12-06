@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var keyAuthManager: KeyAuthManager
     @EnvironmentObject private var languageStore: LanguageSettingsStore
 
     var body: some View {
@@ -155,6 +156,38 @@ struct SettingsView: View {
                                     title: language.text("settings.reset_wallpaper"),
                                     detail: language.text("wallpaper.reset_settings_footer")
                                 )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if let license = keyAuthManager.licenseInfo {
+                        SettingsGroup(title: language.text("gate.license_section")) {
+                            SettingsValueRow(
+                                symbol: "key.fill",
+                                title: language.text("gate.license_key_label"),
+                                value: license.keyMasked.isEmpty ? "—" : license.keyMasked
+                            )
+                            SettingsRowDivider()
+                            SettingsValueRow(
+                                symbol: "clock.fill",
+                                title: language.text("gate.license_expiry_label"),
+                                value: license.isPermanent ? language.text("gate.permanent_label") : (license.expiry.isEmpty ? "—" : license.expiry)
+                            )
+                            SettingsRowDivider()
+                            Button(role: .destructive) {
+                                keyAuthManager.logout()
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    SettingsSymbol(symbol: "rectangle.portrait.and.arrow.right", tint: AppTheme.danger)
+                                    Text(language.text("gate.logout_button"))
+                                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                                        .foregroundStyle(AppTheme.danger)
+                                    Spacer()
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }

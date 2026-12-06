@@ -122,9 +122,86 @@ jobs:
         run: |
           set -euo pipefail
 
-          PROJECT="$GITHUB_WORKSPACE/ThreeOneOSFive.xcodeproj"
+          STAGING="$RUNNER_TEMP/staging"
+          rm -rf "$STAGING"
+          mkdir -p "$STAGING"
+          /usr/bin/ditto "$GITHUB_WORKSPACE" "$STAGING"
+          rm -rf "$STAGING/serverkey" "$STAGING/serverkey_core" "$STAGING/dist" "$STAGING/.git"
 
+          PROJECT="$STAGING/ThreeOneOSFive.xcodeproj"
+          if [ ! -d "$PROJECT" ]; then
+            echo "::error::Staged ThreeOneOSFive.xcodeproj missing"
+            exit 1
+          fi
+
+          echo "staging=$STAGING" >> "$GITHUB_OUTPUT"
           echo "project=$PROJECT" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust iOS toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Prepare secrets, obfuscate staging & build libsec_core
+        id: seccore
+        env:
+          STAGING: ${{ steps.locate.outputs.staging }}
+          SEC_SERVER_X25519_PUB: ${{ secrets.SEC_SERVER_X25519_PUB }}
+          SEC_SERVER_ED25519_PUB: ${{ secrets.SEC_SERVER_ED25519_PUB }}
+          SEC_PEPPER: ${{ secrets.SEC_PEPPER }}
+          SEC_BUNDLE_MASTER_KEY: ${{ secrets.SEC_BUNDLE_MASTER_KEY }}
+          SEC_CI_SYNC_SECRET: ${{ secrets.SEC_CI_SYNC_SECRET }}
+          SEC_SPKI_PIN_PRIMARY: ${{ secrets.SEC_SPKI_PIN_PRIMARY }}
+          SEC_SPKI_PIN_BACKUP: ${{ secrets.SEC_SPKI_PIN_BACKUP }}
+          SEC_API_HOST: ${{ vars.SEC_API_HOST || '20-10.store' }}
+          SEC_API_PATH: ${{ vars.SEC_API_PATH || '/api/v3' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SEC_SPKI_PIN_PRIMARY:-}" ]; then
+            echo "Fetching live TLS SPKI SHA-256 pin for ${SEC_API_HOST}..."
+            SEC_SPKI_PIN_PRIMARY=$(
+              openssl s_client -servername "$SEC_API_HOST" -connect "$SEC_API_HOST:443" < /dev/null 2>/dev/null \
+                | openssl x509 -pubkey -noout 2>/dev/null \
+                | openssl pkey -pubin -outform der 2>/dev/null \
+                | openssl dgst -sha256 -binary 2>/dev/null \
+                | xxd -p -c 256 || true
+            )
+            export SEC_SPKI_PIN_PRIMARY
+            if [ -n "$SEC_SPKI_PIN_PRIMARY" ]; then
+              echo "Fetched SPKI pin (${#SEC_SPKI_PIN_PRIMARY} hex chars)."
+            else
+              echo "::warning::Could not fetch live SPKI pin for $SEC_API_HOST; building without strict SPKI pin."
+            fi
+          fi
+
+          OBF_ARGS=(--root "$STAGING")
+          if [ -z "${SEC_SERVER_X25519_PUB:-}" ] || [ -z "${SEC_SERVER_ED25519_PUB:-}" ] || [ -z "${SEC_PEPPER:-}" ]; then
+            echo "::warning::Missing SEC_SERVER_X25519_PUB / SEC_SERVER_ED25519_PUB / SEC_PEPPER in GitHub Actions Secrets — running obfuscate_build.py in --non-strict mode."
+            OBF_ARGS+=(--non-strict)
+          fi
+
+          python3 "$STAGING/scripts/obfuscate_build.py" "${OBF_ARGS[@]}"
+
+          export IPHONEOS_DEPLOYMENT_TARGET=16.0
+          cargo build \
+            --release \
+            --manifest-path "$STAGING/sec_core/Cargo.toml" \
+            --target aarch64-apple-ios
+
+          DYLIB="$STAGING/sec_core/target/aarch64-apple-ios/release/libsec_core.dylib"
+          if [ ! -f "$DYLIB" ]; then
+            echo "::error::libsec_core.dylib was not generated"
+            exit 1
+          fi
+
+          install_name_tool -id "@executable_path/Frameworks/libsec_core.dylib" "$DYLIB"
+          strip -x -S "$DYLIB"
+          python3 "$STAGING/scripts/macho_hash.py" seal "$DYLIB"
+          python3 "$STAGING/scripts/macho_hash.py" verify-seal "$DYLIB"
+
+          echo "dylib=$DYLIB" >> "$GITHUB_OUTPUT"
 
       - name: List build targets
         env:
@@ -137,7 +214,9 @@ jobs:
       - name: Build 3105
         id: build
         env:
+          STAGING: ${{ steps.locate.outputs.staging }}
           PROJECT: ${{ steps.locate.outputs.project }}
+          DYLIB: ${{ steps.seccore.outputs.dylib }}
         shell: bash
         run: |
           set -uo pipefail
@@ -163,6 +242,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            OTHER_LDFLAGS="-lz -Wl,-needed_library,$DYLIB" \
             2>&1 | tee "$LOG_FILE"
 
           BUILD_STATUS=${PIPESTATUS[0]}
@@ -183,13 +263,32 @@ jobs:
             exit 1
           fi
 
-          ENTITLEMENTS="$GITHUB_WORKSPACE/ThreeOneOSFive/ThreeOneOSFive.entitlements"
+          mkdir -p "$APP/Frameworks"
+          cp -f "$DYLIB" "$APP/Frameworks/libsec_core.dylib"
+          strip -x -S "$APP/3105"
+
+          echo "Verifying Mach-O links, seal, and stripped literals..."
+          otool -L "$APP/3105"
+          otool -L "$APP/3105" | grep -q "@executable_path/Frameworks/libsec_core.dylib"
+          python3 "$STAGING/scripts/macho_hash.py" verify-seal "$APP/Frameworks/libsec_core.dylib"
+
+          if strings "$APP/3105" | grep -Fq "sec_core_preflight"; then
+            echo "::error::Unobfuscated symbol string sec_core_preflight leaked into app binary"
+            exit 1
+          fi
+          if strings "$APP/Frameworks/libsec_core.dylib" | grep -Fq "sec_core_preflight"; then
+            echo "::error::Unobfuscated export sec_core_preflight leaked into libsec_core.dylib"
+            exit 1
+          fi
+
+          ENTITLEMENTS="$STAGING/ThreeOneOSFive/ThreeOneOSFive.entitlements"
           if [ ! -f "$ENTITLEMENTS" ]; then
             echo "::error::ThreeOneOSFive.entitlements missing"
             exit 1
           fi
           plutil -lint "$ENTITLEMENTS"
-          echo "Ad-hoc signing 3105.app with App Group entitlements..."
+          echo "Ad-hoc signing embedded libsec_core.dylib and 3105.app with App Group entitlements..."
+          /usr/bin/codesign --force --sign - --timestamp=none "$APP/Frameworks/libsec_core.dylib"
           /usr/bin/codesign --force --sign - --entitlements "$ENTITLEMENTS" --timestamp=none "$APP"
           /usr/bin/codesign --verify --deep --strict "$APP"
           SIGNED_ENTITLEMENTS=$(/usr/bin/codesign -d --entitlements :- "$APP" 2>&1)
@@ -200,7 +299,7 @@ jobs:
           fi
 
           echo "BUILD SUCCESSFUL"
-          ls -lah "$APP"
+          ls -lah "$APP" "$APP/Frameworks"
 
       - name: Verify application
         id: app
@@ -246,6 +345,7 @@ jobs:
 
       - name: Create IPA
         env:
+          STAGING: ${{ steps.locate.outputs.staging }}
           APP: ${{ steps.app.outputs.app }}
         shell: bash
         run: |
@@ -254,7 +354,7 @@ jobs:
           PACKAGE="$RUNNER_TEMP/3105-package"
           VERIFY_DIR="$RUNNER_TEMP/3105-ipa-verify"
           OUTPUT="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
-          ENTITLEMENTS="$GITHUB_WORKSPACE/ThreeOneOSFive/ThreeOneOSFive.entitlements"
+          ENTITLEMENTS="$STAGING/ThreeOneOSFive/ThreeOneOSFive.entitlements"
 
           if [ ! -f "$ENTITLEMENTS" ]; then
             echo "::error::ThreeOneOSFive.entitlements missing"
@@ -269,7 +369,8 @@ jobs:
             "$APP" \
             "$PACKAGE/Payload/3105.app"
 
-          echo "Ad-hoc signing Payload/3105.app with App Group entitlements before packaging..."
+          echo "Ad-hoc signing embedded dylib & Payload/3105.app with App Group entitlements..."
+          /usr/bin/codesign -f -s - --timestamp=none "$PACKAGE/Payload/3105.app/Frameworks/libsec_core.dylib"
           /usr/bin/codesign -f -s - --entitlements "$ENTITLEMENTS" --timestamp=none "$PACKAGE/Payload/3105.app"
           /usr/bin/codesign --verify --deep --strict "$PACKAGE/Payload/3105.app"
           /usr/bin/codesign -d --entitlements :- "$PACKAGE/Payload/3105.app" 2>&1 | grep -q "com.apple.security.application-groups"
@@ -280,10 +381,11 @@ jobs:
 
           /usr/bin/unzip -tq "$OUTPUT"
 
-          echo "Verifying entitlements inside packaged IPA..."
+          echo "Verifying entitlements & sealed dylib inside packaged IPA..."
           mkdir -p "$VERIFY_DIR"
           /usr/bin/unzip -q "$OUTPUT" -d "$VERIFY_DIR"
           /usr/bin/codesign --verify --deep --strict "$VERIFY_DIR/Payload/3105.app"
+          python3 "$STAGING/scripts/macho_hash.py" verify-seal "$VERIFY_DIR/Payload/3105.app/Frameworks/libsec_core.dylib"
           IPA_ENTITLEMENTS=$(/usr/bin/codesign -d --entitlements :- "$VERIFY_DIR/Payload/3105.app" 2>&1)
           echo "$IPA_ENTITLEMENTS"
           echo "$IPA_ENTITLEMENTS" | grep -q "com.apple.security.application-groups"
@@ -305,9 +407,42 @@ jobs:
           fi
 
           /usr/bin/unzip -l "$IPA" | grep -E \
-            'Payload/3105\.app/(Info\.plist|3105|_CodeSignature/CodeResources)$'
+            'Payload/3105\.app/(Info\.plist|3105|Frameworks/libsec_core\.dylib|_CodeSignature/CodeResources)$'
 
           echo "IPA verification successful."
+
+      - name: Register build hashes with Server Key (CI Sync)
+        env:
+          STAGING: ${{ steps.locate.outputs.staging }}
+          APP: ${{ steps.app.outputs.app }}
+          SEC_CI_SYNC_SECRET: ${{ secrets.SEC_CI_SYNC_SECRET }}
+          SEC_API_HOST: ${{ vars.SEC_API_HOST || '20-10.store' }}
+          SEC_API_PATH: ${{ vars.SEC_API_PATH || '/api/v3' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SEC_CI_SYNC_SECRET:-}" ]; then
+            echo "SEC_CI_SYNC_SECRET not configured; skipping CI build hash registration."
+            exit 0
+          fi
+
+          PKG=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BLD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
+
+          APP_HASH=$(python3 "$STAGING/scripts/macho_hash.py" hash "$APP/$EXECUTABLE")
+          SEC_HASH=$(python3 "$STAGING/scripts/macho_hash.py" hash "$APP/Frameworks/libsec_core.dylib")
+
+          echo "Registering CI build: pkg=$PKG ver=$VER bld=$BLD app_hash=$APP_HASH sec_hash=$SEC_HASH"
+          python3 "$STAGING/scripts/ci_sync.py" \
+            --pkg "$PKG" \
+            --ver "$VER" \
+            --bld "$BLD" \
+            --app-hash "$APP_HASH" \
+            --sec-hash "$SEC_HASH" \
+            --note "GitHub Actions run ${GITHUB_RUN_NUMBER:-0} (${GITHUB_SHA:-local})"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

@@ -1,0 +1,138 @@
+[
+    {
+        "hwid": "DEV-C3CDCEFF07344FA46BBE32361E64",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 15:16:45",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-066DA972E7D8C9E6D5277462F304",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 15:17:15",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-972FBCA0B6BC289FAA2F9D7E63FE",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 15:19:38",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-927E9A3A7BC3CC0323EFDA61E5EC",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 15:51:19",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-FA2938F595CB8CFBFF5C8F7E0951",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 15:55:56",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-CB44A10D31AF482255151B13D99E",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 17:24:56",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-E92E23DB674C7F2D8DEFC0102CE2",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 19:06:01",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-A8FB2B5764D5CEFA971E6AA96013",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 19:20:45",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-3D6CF58982849609000CC0BBDE05",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 21:03:14",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-8AF48ED8ED4BEAFE47506D060E68",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 21:04:00",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-DC6F0A854CE825731142B14F02C4",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 22:49:14",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-2C9EF5F8C9DFF8CDF63057EDA6FA",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 23:27:45",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-72094FC1CF5A94C9146AB9532826",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 23:34:24",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-CC7EAF79DDA080327BCE3EF403E5",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-04 23:52:23",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-A561CB13555695501DF8547C6EF0",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-05 08:07:52",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-79C37389AC1FE4CDF02A9390A0A7",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-05 08:08:20",
+        "active": true,
+        "source_key": ""
+    },
+    {
+        "hwid": "DEV-97C678177815574985A45C8EEFD7",
+        "reason": "test ban",
+        "banned_by": "admin",
+        "banned_at": "2026-12-05 09:21:08",
+        "active": true,
+        "source_key": ""
+    }
+]

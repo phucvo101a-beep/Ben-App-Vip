@@ -76,6 +76,11 @@
 		3105N202 /* ModSkin3DLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105N104; };
 		3105N203 /* ModSkin3DPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105N105; };
 		3105Q200 /* wq_worse_query.m in Sources */ = {isa = PBXBuildFile; fileRef = 3105Q101; };
+		3105S200 /* SecureZeroHelper.c in Sources */ = {isa = PBXBuildFile; fileRef = 3105S101; };
+		3105S201 /* GeneratedSecurityConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S102; };
+		3105S202 /* SecureMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S103; };
+		3105S203 /* SecCoreBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S104; };
+		3105S204 /* KeyGatekeeperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S105; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -169,6 +174,12 @@
 		3105Q100 /* wq_worse_query.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = wq_worse_query.h; sourceTree = "<group>"; };
 		3105Q101 /* wq_worse_query.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = wq_worse_query.m; sourceTree = "<group>"; };
 		3105Q102 /* ThreeOneOSFive.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ThreeOneOSFive.entitlements; sourceTree = "<group>"; };
+		3105S100 /* SecureZeroHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SecureZeroHelper.h; sourceTree = "<group>"; };
+		3105S101 /* SecureZeroHelper.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = SecureZeroHelper.c; sourceTree = "<group>"; };
+		3105S102 /* GeneratedSecurityConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSecurityConfig.swift; sourceTree = "<group>"; };
+		3105S103 /* SecureMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureMemory.swift; sourceTree = "<group>"; };
+		3105S104 /* SecCoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecCoreBridge.swift; sourceTree = "<group>"; };
+		3105S105 /* KeyGatekeeperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyGatekeeperView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -202,6 +213,7 @@
 				3105A404 /* views */,
 				3105A405 /* helpers */,
 				3105A406 /* kexploit */,
+				3105S400 /* security */,
 				3105A120 /* Localizable.strings */,
 				3105A031 /* Assets.xcassets */,
 				3105P001 /* BundledPatches */,
@@ -256,6 +268,7 @@
 				3105F108 /* OnboardingView.swift */,
 				3105M101 /* HomeDashboardView.swift */,
 				3105N105 /* ModSkin3DPreviewView.swift */,
+				3105S105 /* KeyGatekeeperView.swift */,
 			);
 			path = views;
 			sourceTree = "<group>";
@@ -299,6 +312,8 @@
 				3105A025 /* Utils.swift */,
 				3105A026 /* SBX.swift */,
 				3105A027 /* MG.swift */,
+				3105S100 /* SecureZeroHelper.h */,
+				3105S101 /* SecureZeroHelper.c */,
 			);
 			path = helpers;
 			sourceTree = "<group>";
@@ -322,6 +337,16 @@
 				3105A097 /* xpaci.h */,
 			);
 			path = kexploit;
+			sourceTree = "<group>";
+		};
+		3105S400 /* security */ = {
+			isa = PBXGroup;
+			children = (
+				3105S102 /* GeneratedSecurityConfig.swift */,
+				3105S103 /* SecureMemory.swift */,
+				3105S104 /* SecCoreBridge.swift */,
+			);
+			path = security;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -447,6 +472,11 @@
 				3105N202,
 				3105N203,
 				3105Q200,
+				3105S200,
+				3105S201,
+				3105S202,
+				3105S203,
+				3105S204,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

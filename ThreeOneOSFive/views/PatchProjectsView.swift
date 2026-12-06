@@ -1010,7 +1010,6 @@ private struct PatchProjectDetailView: View {
     @State private var isWorking = false
     @State private var actionAlert: PatchStoreAlert?
     @State private var shareRequest: PatchShareRequest?
-    @State private var inspectedModSkinRule: PatchRule?
 
     private var item: PatchLibraryItem? {
         store.items.first(where: { $0.id == projectID })
@@ -1071,10 +1070,7 @@ private struct PatchProjectDetailView: View {
                     ModSkinPreviewSection(
                         title: item.displayName(fallback: project.name),
                         project: project,
-                        isApplied: isApplied,
-                        onInspectRule: { rule in
-                            inspectedModSkinRule = rule
-                        }
+                        isApplied: isApplied
                     )
                 }
 
@@ -1306,9 +1302,6 @@ private struct PatchProjectDetailView: View {
         .sheet(item: $shareRequest) { request in
             PatchActivityView(items: [request.url])
                 .ignoresSafeArea()
-        }
-        .sheet(item: $inspectedModSkinRule) { rule in
-            ModSkinRuleInspectorSheet(rule: rule)
         }
     }
 
@@ -1729,7 +1722,6 @@ private struct ModSkinPreviewSection: View {
     let title: String
     let project: PatchProject
     let isApplied: Bool
-    let onInspectRule: (PatchRule) -> Void
 
     private var summary: ModSkinInspectionSummary {
         ModSkinInspector.summarize(project: project, language: language)
@@ -1795,41 +1787,8 @@ private struct ModSkinPreviewSection: View {
                 }
             }
             .padding(.vertical, 4)
-
-            ForEach(project.rules) { rule in
-                Button {
-                    onInspectRule(rule)
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "doc.viewfinder")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AppTheme.info)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(ModSkinInspector.assetShortDescription(for: rule, language: language))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Text(rule.replacementFilename)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            Text("\(ModSkinInspector.assetFormatLabel(for: rule.replacementData, language: language)) · \(ByteCountFormatter.string(fromByteCount: Int64(rule.replacementData.count), countStyle: .file))")
-                                .font(.caption2)
-                                .foregroundStyle(AppTheme.accentSoft)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
         } header: {
             Text(language.text("modskin.section_title"))
-        } footer: {
-            Text(language.text("modskin.section_footer"))
         }
     }
 

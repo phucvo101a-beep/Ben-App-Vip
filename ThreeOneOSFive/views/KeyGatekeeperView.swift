@@ -1,0 +1,625 @@
+import SwiftUI
+
+enum SecurityGatePhase: Equatable {
+    case checking
+    case connectionError(String)
+    case serverClosed(String)
+    case deviceBanned(String)
+    case forceUpdate(message: String, minVersion: String, latestVersion: String, downloadURL: String)
+    case tampered(String)
+    case requiresKey(message: String?)
+    case unlocked(ticket: String)
+}
+
+@MainActor
+final class KeyAuthManager: ObservableObject {
+    @Published var phase: SecurityGatePhase = .checking
+    @Published var licenseInfo: SecLicenseInfo?
+    @Published var deviceFP: String = ""
+    @Published var remainingSeconds: Int64 = 0
+    @Published var isSubmitting: Bool = false
+    @Published var presetStatuses: [String: SecPresetStatus] = [:]
+
+    private var watchdogTask: Task<Void, Never>?
+    private var heartbeatTask: Task<Void, Never>?
+    private var countdownTask: Task<Void, Never>?
+    private var started = false
+    private var lastForegroundHeartbeatAt: Date = .distantPast
+
+    func startIfNeeded() {
+        guard !started else { return }
+        started = true
+        bootstrap()
+    }
+
+    func retry() {
+        bootstrap()
+    }
+
+    func handleForegroundReturn() {
+        guard started else {
+            startIfNeeded()
+            return
+        }
+        switch phase {
+        case .unlocked(let ticket):
+            if !SecCoreBridge.shared.isActiveTicketValid(ticket) {
+                lockWithSessionWipe(message: nil)
+                bootstrap()
+                return
+            }
+            if Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 10 {
+                Task { await performHeartbeat() }
+            }
+        case .checking:
+            break
+        default:
+            bootstrap()
+        }
+    }
+
+    func submitKey(_ rawKey: String) {
+        let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isSubmitting else { return }
+        isSubmitting = true
+        Task {
+            await performActivation(key: trimmed, isAuto: false)
+        }
+    }
+
+    func logout() {
+        KeychainLicenseVault.clearLicenseKey()
+        lockWithSessionWipe(message: nil)
+    }
+
+    private func bootstrap() {
+        cancelTimers()
+        phase = .checking
+        startWatchdog()
+
+        Task {
+            let fp = await Task.detached(priority: .userInitiated) {
+                SecCoreBridge.shared.deviceFingerprint()
+            }.value
+            self.deviceFP = fp
+
+            if SecCoreBridge.shared.tamperDetected() {
+                self.cancelWatchdog()
+                self.lockWithSessionWipe(tamperMessage: "Runtime environment integrity check failed.")
+                return
+            }
+
+            let resp = await Task.detached(priority: .userInitiated) {
+                SecCoreBridge.shared.preflight()
+            }.value
+            self.cancelWatchdog()
+
+            if !resp.ok {
+                self.handleNonOkResponse(resp, isAuto: true)
+                return
+            }
+
+            guard SecCoreBridge.shared.verifyEnvelopeEd25519(response: resp) else {
+                self.lockWithSessionWipe(tamperMessage: "Server response signature verification failed.")
+                return
+            }
+
+            self.presetStatuses = resp.presetStatuses
+
+            if let terminalPhase = self.terminalPhase(from: resp) {
+                self.lockSessionOnly()
+                self.phase = terminalPhase
+                return
+            }
+
+            if let savedKey = KeychainLicenseVault.loadLicenseKey(), !savedKey.isEmpty {
+                await self.performActivation(key: savedKey, isAuto: true)
+            } else {
+                self.phase = .requiresKey(message: nil)
+            }
+        }
+    }
+
+    private func performActivation(key: String, isAuto: Bool) async {
+        defer { isSubmitting = false }
+        let resp = await Task.detached(priority: .userInitiated) {
+            SecCoreBridge.shared.activate(licenseKey: key)
+        }.value
+
+        if !resp.ok {
+            handleNonOkResponse(resp, isAuto: isAuto)
+            return
+        }
+
+        guard SecCoreBridge.shared.verifyEnvelopeEd25519(response: resp) else {
+            lockWithSessionWipe(tamperMessage: "Server signature forgery detected.")
+            return
+        }
+
+        presetStatuses = resp.presetStatuses
+
+        if let terminalPhase = terminalPhase(from: resp) {
+            lockSessionOnly()
+            phase = terminalPhase
+            return
+        }
+
+        let isAuthorized = resp.status == "ok"
+            && resp.serverOpen
+            && !resp.forceUpdate
+            && (resp.license?.valid == true)
+            && !resp.ticket.isEmpty
+            && SecCoreBridge.shared.isActiveTicketValid(resp.ticket)
+
+        if isAuthorized {
+            KeychainLicenseVault.saveLicenseKey(key)
+            licenseInfo = resp.license
+            remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
+            phase = .unlocked(ticket: resp.ticket)
+            lastForegroundHeartbeatAt = Date()
+            startHeartbeatLoop()
+            startCountdownLoop()
+        } else {
+            if isAuto {
+                KeychainLicenseVault.clearLicenseKey()
+            }
+            lockWithSessionWipe(message: resp.message.isEmpty ? nil : resp.message)
+        }
+    }
+
+    private func performHeartbeat() async {
+        guard case .unlocked(let currentTicket) = phase else { return }
+        if !SecCoreBridge.shared.isActiveTicketValid(currentTicket) {
+            lockWithSessionWipe(message: nil)
+            return
+        }
+
+        let resp = await Task.detached(priority: .utility) {
+            SecCoreBridge.shared.heartbeat()
+        }.value
+
+        lastForegroundHeartbeatAt = Date()
+
+        if !resp.ok {
+            if resp.status == "tampered" || resp.code == "TAMPER_DETECTED" {
+                lockWithSessionWipe(tamperMessage: resp.message)
+            } else if resp.code == "NO_SESSION" {
+                lockWithSessionWipe(message: resp.message)
+            }
+            return
+        }
+
+        guard SecCoreBridge.shared.verifyEnvelopeEd25519(response: resp) else {
+            lockWithSessionWipe(tamperMessage: "Heartbeat signature verification failed.")
+            return
+        }
+
+        presetStatuses = resp.presetStatuses
+
+        if let terminalPhase = terminalPhase(from: resp) {
+            lockSessionOnly()
+            phase = terminalPhase
+            return
+        }
+
+        let stillValid = resp.status == "ok"
+            && resp.serverOpen
+            && !resp.forceUpdate
+            && (resp.license?.valid == true)
+            && !resp.ticket.isEmpty
+            && SecCoreBridge.shared.isActiveTicketValid(resp.ticket)
+
+        if stillValid {
+            licenseInfo = resp.license
+            remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
+            phase = .unlocked(ticket: resp.ticket)
+        } else {
+            KeychainLicenseVault.clearLicenseKey()
+            lockWithSessionWipe(message: resp.message.isEmpty ? nil : resp.message)
+        }
+    }
+
+    private func terminalPhase(from resp: SecAuthResponse) -> SecurityGatePhase? {
+        if resp.status == "tampered" || resp.code == "TAMPER_DETECTED" {
+            return .tampered(resp.message)
+        }
+        if resp.status == "device_banned" || resp.code == "DEVICE_BANNED" {
+            return .deviceBanned(resp.message)
+        }
+        if !resp.serverOpen || resp.status == "server_closed" || resp.code == "SERVER_CLOSED" {
+            return .serverClosed(resp.message)
+        }
+        if resp.forceUpdate || resp.status == "force_update" || resp.code == "FORCE_UPDATE" {
+            return .forceUpdate(
+                message: resp.message,
+                minVersion: resp.minVersion,
+                latestVersion: resp.latestVersion,
+                downloadURL: resp.downloadURL
+            )
+        }
+        return nil
+    }
+
+    private func handleNonOkResponse(_ resp: SecAuthResponse, isAuto: Bool) {
+        if resp.status == "tampered" || resp.code == "TAMPER_DETECTED" {
+            lockWithSessionWipe(tamperMessage: resp.message)
+            return
+        }
+        if resp.status == "network_error" || resp.status == "crypto_error" {
+            lockSessionOnly()
+            phase = .connectionError(resp.message)
+            return
+        }
+        if isAuto {
+            KeychainLicenseVault.clearLicenseKey()
+        }
+        lockWithSessionWipe(message: resp.message.isEmpty ? nil : resp.message)
+    }
+
+    private func lockSessionOnly() {
+        cancelHeartbeatAndCountdown()
+        SecCoreBridge.shared.wipeSession()
+        licenseInfo = nil
+        remainingSeconds = 0
+    }
+
+    private func lockWithSessionWipe(message: String?) {
+        lockSessionOnly()
+        phase = .requiresKey(message: message)
+    }
+
+    private func lockWithSessionWipe(tamperMessage: String) {
+        lockSessionOnly()
+        phase = .tampered(tamperMessage)
+    }
+
+    private func startWatchdog() {
+        cancelWatchdog()
+        watchdogTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            if case .checking = self.phase {
+                self.phase = .connectionError("Timed out verifying security status.")
+            }
+        }
+    }
+
+    private func cancelWatchdog() {
+        watchdogTask?.cancel()
+        watchdogTask = nil
+    }
+
+    private func startHeartbeatLoop() {
+        heartbeatTask?.cancel()
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+                guard !Task.isCancelled, let self else { break }
+                await self.performHeartbeat()
+            }
+        }
+    }
+
+    private func startCountdownLoop() {
+        countdownTask?.cancel()
+        countdownTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self else { break }
+                guard case .unlocked = self.phase else { break }
+                if self.licenseInfo?.isPermanent == true { continue }
+                if self.remainingSeconds > 0 {
+                    self.remainingSeconds -= 1
+                } else if self.licenseInfo != nil {
+                    KeychainLicenseVault.clearLicenseKey()
+                    self.lockWithSessionWipe(message: nil)
+                    break
+                }
+            }
+        }
+    }
+
+    private func cancelHeartbeatAndCountdown() {
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+        countdownTask?.cancel()
+        countdownTask = nil
+    }
+
+    private func cancelTimers() {
+        cancelWatchdog()
+        cancelHeartbeatAndCountdown()
+    }
+}
+
+struct KeyGatekeeperView: View {
+    @ObservedObject var manager: KeyAuthManager
+    @Environment(\.appLanguage) private var language
+    @Environment(\.openURL) private var openURL
+    @State private var keyInput: String = ""
+    @State private var copiedFP: Bool = false
+
+    var body: some View {
+        ZStack {
+            AppPageBackground()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 22) {
+                    headerCard
+                    mainCard
+                    if !manager.deviceFP.isEmpty {
+                        fingerprintCard
+                    }
+                }
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, AppTheme.pageInset)
+                .padding(.vertical, 34)
+            }
+        }
+    }
+
+    private var headerCard: some View {
+        VStack(spacing: 12) {
+            AppLogo(size: 72)
+            Text(AppBrand.name)
+                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+            Text(language.text("gate.security_subtitle"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AppTheme.subduedText)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var mainCard: some View {
+        StudioPanel {
+            switch manager.phase {
+            case .checking:
+                VStack(spacing: 14) {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(AppTheme.accent)
+                    Text(language.text("gate.checking_title"))
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text(language.text("gate.checking_message"))
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.subduedText)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+
+            case .connectionError(let detail):
+                statusBlock(
+                    symbol: "wifi.exclamationmark",
+                    tint: AppTheme.warning,
+                    title: language.text("gate.connection_error_title"),
+                    message: detail.isEmpty ? language.text("gate.connection_error_message") : detail,
+                    buttonTitle: language.text("gate.retry_button")
+                ) {
+                    manager.retry()
+                }
+
+            case .serverClosed(let detail):
+                statusBlock(
+                    symbol: "lock.shield.fill",
+                    tint: AppTheme.warning,
+                    title: language.text("gate.server_closed_title"),
+                    message: detail.isEmpty ? language.text("gate.server_closed_message") : detail,
+                    buttonTitle: language.text("gate.retry_button")
+                ) {
+                    manager.retry()
+                }
+
+            case .deviceBanned(let detail):
+                statusBlock(
+                    symbol: "hand.raised.slash.fill",
+                    tint: AppTheme.danger,
+                    title: language.text("gate.device_banned_title"),
+                    message: detail.isEmpty ? language.text("gate.device_banned_message") : detail,
+                    buttonTitle: nil,
+                    action: nil
+                )
+
+            case .tampered(let detail):
+                statusBlock(
+                    symbol: "exclamationmark.shield.fill",
+                    tint: AppTheme.danger,
+                    title: language.text("gate.tampered_title"),
+                    message: detail.isEmpty ? language.text("gate.tampered_message") : detail,
+                    buttonTitle: language.text("gate.retry_button")
+                ) {
+                    manager.retry()
+                }
+
+            case .forceUpdate(let message, let minVersion, let latestVersion, let downloadURL):
+                VStack(spacing: 14) {
+                    AppRowIcon(systemName: "arrow.down.app.fill", tint: AppTheme.info, symbolSize: 22, frameSize: 52)
+                    Text(language.text("gate.force_update_title"))
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text(message.isEmpty ? language.text("gate.force_update_message") : message)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.subduedText)
+                        .multilineTextAlignment(.center)
+                    if !minVersion.isEmpty || !latestVersion.isEmpty {
+                        Text("\(minVersion) -> \(latestVersion)")
+                            .font(.caption.monospaced().weight(.semibold))
+                            .foregroundStyle(AppTheme.accentSoft)
+                    }
+                    if let url = URL(string: downloadURL), !downloadURL.isEmpty {
+                        Button {
+                            openURL(url)
+                        } label: {
+                            Text(language.text("gate.download_update"))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(AppTheme.pageBackground)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(AppPressableStyle())
+                    }
+                    Button {
+                        manager.retry()
+                    } label: {
+                        Text(language.text("gate.retry_button"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.accentSoft)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+            case .requiresKey(let serverMessage):
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        AppRowIcon(systemName: "key.fill", tint: AppTheme.accent, symbolSize: 18, frameSize: 42)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(language.text("gate.enter_key_title"))
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+                            Text(language.text("gate.enter_key_subtitle"))
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subduedText)
+                        }
+                    }
+
+                    if let serverMessage, !serverMessage.isEmpty {
+                        Text(serverMessage)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.danger)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppTheme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField(language.text("gate.key_placeholder"), text: $keyInput)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled(true)
+                            .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .background(AppTheme.consoleBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(AppTheme.hairline, lineWidth: 1)
+                            }
+
+                        Button {
+                            if let clip = UIPasteboard.general.string {
+                                keyInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        } label: {
+                            Image(systemName: "doc.on.clipboard")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppTheme.accent)
+                                .frame(width: 42, height: 42)
+                                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(AppPressableStyle())
+                        .accessibilityLabel(language.text("gate.paste_key"))
+                    }
+
+                    Button {
+                        manager.submitKey(keyInput)
+                    } label: {
+                        HStack(spacing: 8) {
+                            if manager.isSubmitting {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(AppTheme.pageBackground)
+                            }
+                            Text(language.text("gate.activate_button"))
+                                .font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(AppTheme.pageBackground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(
+                            keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.isSubmitting
+                                ? AppTheme.accent.opacity(0.45)
+                                : AppTheme.accent,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(AppPressableStyle())
+                    .disabled(keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.isSubmitting)
+                }
+
+            case .unlocked:
+                EmptyView()
+            }
+        }
+    }
+
+    private var fingerprintCard: some View {
+        StudioPanel(padding: 13) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(language.text("gate.device_id_label"))
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(1.1)
+                        .foregroundStyle(AppTheme.accentSoft)
+                    Text(manager.deviceFP)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(AppTheme.subduedText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    UIPasteboard.general.string = manager.deviceFP
+                    copiedFP = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        copiedFP = false
+                    }
+                } label: {
+                    Image(systemName: copiedFP ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(copiedFP ? AppTheme.success : AppTheme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(AppPressableStyle())
+            }
+        }
+    }
+
+    private func statusBlock(
+        symbol: String,
+        tint: Color,
+        title: String,
+        message: String,
+        buttonTitle: String?,
+        action: (() -> Void)?
+    ) -> some View {
+        VStack(spacing: 14) {
+            AppRowIcon(systemName: symbol, tint: tint, symbolSize: 22, frameSize: 52)
+            Text(title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.subduedText)
+                .multilineTextAlignment(.center)
+            if let buttonTitle, let action {
+                Button(action: action) {
+                    Text(buttonTitle)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppTheme.pageBackground)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(AppPressableStyle())
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
