@@ -49,6 +49,30 @@ def parse_hex_32(value: str, label: str, allow_empty: bool) -> tuple[bytes, bool
     return raw, True
 
 
+def xor_split_bytes(raw: bytes, pad_to: int = 64) -> tuple[list[int], list[int]]:
+    if len(raw) > pad_to:
+        raise SystemExit(f"Secret length {len(raw)} exceeds max {pad_to} bytes")
+    a = list(os.urandom(pad_to))
+    b = list(a)
+    for i, byte in enumerate(raw):
+        b[i] = byte ^ a[i]
+    for i in range(len(raw), pad_to):
+        b[i] = secrets.randbelow(256)
+    return a, b
+
+
+def parse_utf8_secret(value: str, label: str, allow_empty: bool, max_len: int = 64) -> tuple[bytes, bool]:
+    clean = (value or "").strip()
+    if not clean:
+        if allow_empty:
+            return b"\x00" * 32, False
+        raise SystemExit(f"Missing required secret: {label}")
+    raw = clean.encode("utf-8")
+    if len(raw) > max_len:
+        raise SystemExit(f"{label} exceeds max {max_len} UTF-8 bytes")
+    return raw, True
+
+
 def generate_sec_core_secrets(
     root: Path,
     x25519_pub: bytes,
@@ -64,9 +88,7 @@ def generate_sec_core_secrets(
 ) -> None:
     xa, xb = xor_split_32(x25519_pub)
     ea, eb = xor_split_32(ed25519_pub)
-    pa32, pb32 = xor_split_32(pepper[:32])
-    pa = pa32 + list(os.urandom(32))
-    pb = pb32 + list(os.urandom(32))
+    pa, pb = xor_split_bytes(pepper, pad_to=64)
     sa, sb = xor_split_32(spki_primary)
     ba, bb = xor_split_32(spki_backup)
     host_mask, host_enc = xor_mask_bytes(api_host.encode("utf-8"))
@@ -84,7 +106,7 @@ pub const X25519_SHARE_B: [u8; 32] = {fmt_u8_array(xb)};
 pub const ED25519_SHARE_A: [u8; 32] = {fmt_u8_array(ea)};
 pub const ED25519_SHARE_B: [u8; 32] = {fmt_u8_array(eb)};
 
-pub const PEPPER_LEN: usize = 32;
+pub const PEPPER_LEN: usize = {len(pepper)};
 pub const PEPPER_SHARE_A: [u8; 64] = {fmt_u8_array(pa)};
 pub const PEPPER_SHARE_B: [u8; 64] = {fmt_u8_array(pb)};
 
@@ -268,8 +290,8 @@ def main() -> int:
     ed25519_pub, has_ed = parse_hex_32(
         os.environ.get("SEC_SERVER_ED25519_PUB", ""), "SEC_SERVER_ED25519_PUB", allow_empty
     )
-    pepper, has_pep = parse_hex_32(
-        os.environ.get("SEC_PEPPER", ""), "SEC_PEPPER", allow_empty
+    pepper, has_pep = parse_utf8_secret(
+        os.environ.get("SEC_PEPPER", ""), "SEC_PEPPER", allow_empty, max_len=64
     )
 
     if allow_empty:
