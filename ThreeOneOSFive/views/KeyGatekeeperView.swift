@@ -1,6 +1,14 @@
 import SwiftUI
 
 enum GateTimeFormatter {
+    static func clampedRemainingSeconds(until expiresAt: Date?, now: Date = Date()) -> Int64 {
+        guard let expiresAt else { return 0 }
+        let raw = expiresAt.timeIntervalSince(now).rounded(.down)
+        guard raw.isFinite, raw > 0 else { return 0 }
+        let maxSafe = Double(Int64.max / 2)
+        return raw >= maxSafe ? Int64.max / 2 : Int64(raw)
+    }
+
     static func format(remainingSeconds: Int64, isPermanent: Bool, language: AppLanguage) -> String {
         if isPermanent {
             return language.text("gate.permanent_label")
@@ -29,7 +37,7 @@ struct LiveLicenseCountdownText: View {
             Text(language.text("gate.permanent_label"))
         } else {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let remaining = max(0, Int64((expiresAt ?? context.date).timeIntervalSince(context.date).rounded(.down)))
+                let remaining = GateTimeFormatter.clampedRemainingSeconds(until: expiresAt, now: context.date)
                 Text(GateTimeFormatter.format(
                     remainingSeconds: remaining,
                     isPermanent: false,
@@ -144,10 +152,13 @@ final class KeyAuthManager: ObservableObject {
     }
 
     func formattedRemainingTime(language: AppLanguage, now: Date = Date()) -> String {
-        let secs = max(0, Int64((licenseExpiresAt ?? now).timeIntervalSince(now).rounded(.down)))
+        if licenseInfo?.isPermanent == true {
+            return language.text("gate.permanent_label")
+        }
+        let secs = GateTimeFormatter.clampedRemainingSeconds(until: licenseExpiresAt, now: now)
         return GateTimeFormatter.format(
             remainingSeconds: secs,
-            isPermanent: licenseInfo?.isPermanent == true,
+            isPermanent: false,
             language: language
         )
     }
@@ -240,8 +251,12 @@ final class KeyAuthManager: ObservableObject {
             if licenseInfo != resp.license {
                 licenseInfo = resp.license
             }
-            let secs = max(0, resp.license?.remainingSeconds ?? 0)
-            licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+            if resp.license?.isPermanent == true {
+                licenseExpiresAt = nil
+            } else {
+                let secs = min(max(0, resp.license?.remainingSeconds ?? 0), Int64.max / 2)
+                licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+            }
             phase = .unlocked(ticket: resp.ticket)
             lastForegroundHeartbeatAt = Date()
             startHeartbeatLoop()
@@ -306,8 +321,12 @@ final class KeyAuthManager: ObservableObject {
             if licenseInfo != resp.license {
                 licenseInfo = resp.license
             }
-            let secs = max(0, resp.license?.remainingSeconds ?? 0)
-            licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+            if resp.license?.isPermanent == true {
+                licenseExpiresAt = nil
+            } else {
+                let secs = min(max(0, resp.license?.remainingSeconds ?? 0), Int64.max / 2)
+                licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+            }
             if case .unlocked(let prevTicket) = phase, prevTicket == resp.ticket {
                 // Keep view identity steady when ticket is unchanged.
             } else {
@@ -761,10 +780,13 @@ final class MenuAuthManager: ObservableObject {
     }
 
     func formattedRemainingTime(language: AppLanguage, now: Date = Date()) -> String {
-        let secs = max(0, Int64((licenseExpiresAt ?? now).timeIntervalSince(now).rounded(.down)))
+        if licenseInfo?.isPermanent == true {
+            return language.text("gate.permanent_label")
+        }
+        let secs = GateTimeFormatter.clampedRemainingSeconds(until: licenseExpiresAt, now: now)
         return GateTimeFormatter.format(
             remainingSeconds: secs,
-            isPermanent: licenseInfo?.isPermanent == true,
+            isPermanent: false,
             language: language
         )
     }
@@ -928,8 +950,12 @@ final class MenuAuthManager: ObservableObject {
         if licenseInfo != resp.license {
             licenseInfo = resp.license
         }
-        let secs = max(0, resp.license?.remainingSeconds ?? 0)
-        licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+        if resp.license?.isPermanent == true {
+            licenseExpiresAt = nil
+        } else {
+            let secs = min(max(0, resp.license?.remainingSeconds ?? 0), Int64.max / 2)
+            licenseExpiresAt = Date().addingTimeInterval(TimeInterval(secs))
+        }
         if manifest != decodedManifest {
             manifest = decodedManifest
         }
