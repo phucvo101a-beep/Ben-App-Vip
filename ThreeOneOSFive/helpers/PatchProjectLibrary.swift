@@ -84,11 +84,12 @@ enum BundledPatchCatalog {
         ("DFC0AF84-76EF-49AF-9945-E8307FAE5C2B", .ffvn, .aim, "AIM DRAG"),
         ("F88B1A0A-E999-423E-88C3-220DF07F6F99", .ffvn, .aim, "AIM BODY"),
 
-        // FFVN — ESP (4 gói)
+        // FFVN — ESP (5 gói)
         ("855F300E-A213-45B6-8A14-D1EFA8D0F7AE", .ffvn, .esp, "ĐỊNH VỊ SÚNG KEO"),
         ("39FDB828-E615-4399-AAB7-7635CC4C8ED2", .ffvn, .esp, "CHAMS NHÂN VẬT"),
         ("D23D6C3D-100A-4620-A2FF-0E340A4D2739", .ffvn, .esp, "ĐỊNH VỊ QUẦN ÁO"),
         ("16A78656-EE0A-41F9-B0FA-5F9F44973BBE", .ffvn, .esp, "ANTENA ESP"),
+        ("A7AEB1D1-EEB4-556E-9303-E9644C5A21F1", .ffvn, .esp, "BẦU TRỜI & BẢNG"),
 
         // FFVN — MODSKIN (17 gói)
         ("7EEDB6F5-3FE1-458C-B3A1-E39D72815AAA", .ffvn, .modskin, "MODSKIN FFVN (1)"),
