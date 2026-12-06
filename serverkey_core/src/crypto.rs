@@ -75,7 +75,6 @@ pub const BUNDLED_PRESET_FILENAMES: &[&str] = &[
     "ModSkin_Alok_FFVN_PhucVN (17).3105",
     "ModSkin_Alok_FFVN_PhucVN (18).3105",
     "ModSkin_Alok_FFVN_PhucVN (19).3105",
-    "PHUCVN EXE.v4",
 ];
 
 /// Cryptographic keys held in memory by the server engine.
@@ -303,19 +302,13 @@ pub fn derive_bundle_key_hex(
     Ok(hex::encode(&*out))
 }
 
-/// Derives map of allowed bundled V4 keys for authorized sessions (omitting maintenance presets and isolating scope).
+/// Derives map of allowed bundled V4 keys for authorized sessions (omitting maintenance presets).
 pub fn derive_allowed_bundle_keys(
     master_key: &[u8; 32],
     preset_statuses: &std::collections::BTreeMap<String, PresetStatusPayload>,
-    scope: &str,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let is_menu_scope = scope.trim().eq_ignore_ascii_case("menu");
     let mut map = std::collections::BTreeMap::new();
     for &fname in BUNDLED_PRESET_FILENAMES {
-        let is_menu_preset = fname == "PHUCVN EXE.v4";
-        if is_menu_scope != is_menu_preset {
-            continue;
-        }
         let bid = derive_bundle_id_hex(fname);
         if preset_statuses
             .get(&bid)
@@ -369,7 +362,6 @@ fn preset_label(fname: &str) -> &'static str {
         "ModSkin_Alok_FFVN_PhucVN (17).3105" => "MODSKIN 15",
         "ModSkin_Alok_FFVN_PhucVN (18).3105" => "MODSKIN 16",
         "ModSkin_Alok_FFVN_PhucVN (19).3105" => "MODSKIN 17",
-        "PHUCVN EXE.v4" => "PHUCVN EXE (Menu)",
         _ => "MOD PRESET",
     }
 }
@@ -407,7 +399,7 @@ pub fn resolve_preset_statuses(
 pub fn derive_all_bundle_keys(
     master_key: &[u8; 32],
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    derive_allowed_bundle_keys(master_key, &std::collections::BTreeMap::new(), "app")
+    derive_allowed_bundle_keys(master_key, &std::collections::BTreeMap::new())
 }
 
 /// Generates random 32-byte hex secret (e.g. ephemeral session key or nonce).

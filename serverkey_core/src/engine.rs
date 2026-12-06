@@ -572,8 +572,6 @@ pub fn handle_v3_request(
 
     // 5. ACTIVATE / HEARTBEAT: require valid non-empty license key & rate limit brute-force
     let clean_key = inner.key.trim().to_string();
-    let req_scope = inner.scope.trim().to_ascii_lowercase();
-    let is_menu_scope = req_scope == "menu";
     let key_bucket = format!("kf:{}", &sha256_hex(clean_key.as_bytes())[..16]);
     let ip_kf_bucket = format!("ip_kf:{}", req.client_ip);
     if storage.is_rate_limited(&ip_kf_bucket, now) || storage.is_rate_limited(&key_bucket, now) {
@@ -628,23 +626,6 @@ pub fn handle_v3_request(
                 return Ok(KeyCheckOutcome::Fail(
                     "KEY_REVOKED",
                     "Mã Key này đã bị khóa hoặc thu hồi!".to_string(),
-                ));
-            }
-
-            let key_role = rec.role.trim().to_ascii_lowercase();
-            let is_menu_key = key_role == "menu"
-                || key_role == "phucvn_exe"
-                || clean_key.to_ascii_uppercase().starts_with("PHUCVN-MENU-");
-            if is_menu_scope && !is_menu_key {
-                return Ok(KeyCheckOutcome::Fail(
-                    "ROLE_MISMATCH",
-                    "Key này là Key App thường, không phải Key Menu PHUCVN EXE.".to_string(),
-                ));
-            }
-            if !is_menu_scope && is_menu_key {
-                return Ok(KeyCheckOutcome::Fail(
-                    "ROLE_MISMATCH",
-                    "Đây là Key Menu PHUCVN EXE. Vui lòng nhập vào mục Menu -> PHUCVN EXE trong ứng dụng.".to_string(),
                 ));
             }
 
@@ -816,8 +797,7 @@ pub fn handle_v3_request(
         }
         KeyCheckOutcome::Ok(summary) => {
             let eph_key = random_hex_32();
-            let scope_tag = if is_menu_scope { "menu" } else { "app" };
-            let bundle_keys = derive_allowed_bundle_keys(&keys.bundle_master_key, &preset_statuses, scope_tag)
+            let bundle_keys = derive_allowed_bundle_keys(&keys.bundle_master_key, &preset_statuses)
                 .map_err(|_| (500, json!({"error": "Bundle key derivation failed"})))?;
             let session_token = sha256_hex(
                 format!("{eph_key}|{}|{}|{}", req.fp, req.pkg, now).as_bytes(),

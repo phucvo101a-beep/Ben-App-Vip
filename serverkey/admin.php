@@ -285,11 +285,14 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
     // 6. Tạo 5 loại mã Key bản quyền: 1h, 1d, 7d, 30d, permanent
     elseif ($act === 'create_key') {
         $duration = trim($_POST['key_duration'] ?? '30d');
-        $role = trim($_POST['key_role'] ?? 'vip');
+        $role = strtolower(trim((string)($_POST['key_role'] ?? 'vip')));
+        if (!in_array($role, ['vip', 'member'], true)) {
+            $role = 'vip';
+        }
         $qty = max(1, min(50, intval($_POST['quantity'] ?? 1)));
         $maxDevices = isset($_POST['max_devices']) ? intval($_POST['max_devices']) : 1;
 
-        // Định dạng prefix theo thời hạn & gói
+        // Định dạng prefix theo thời hạn
         $prefix = 'VIP-';
         if ($duration === '1h') $prefix = '1H-';
         elseif ($duration === '1d') $prefix = '1D-';
@@ -297,14 +300,11 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         elseif ($duration === '30d') $prefix = '30D-';
         elseif ($duration === 'permanent') $prefix = 'LIFE-';
 
-        $isMenuKey = (strtolower($role) === 'menu');
-        $keyBrandPrefix = $isMenuKey ? 'PHUCVN-MENU-' : 'PHUCVN-';
-
         $keys = getKeys();
         $createdKeys = [];
         for ($k = 0; $k < $qty; $k++) {
-            $keyCode = $keyBrandPrefix . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
-            $recNew = [
+            $keyCode = 'PHUCVN-' . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
+            $keys[] = [
                 'key' => $keyCode,
                 'duration' => $duration, // 1h, 1d, 7d, 30d, permanent
                 'role' => $role,
@@ -318,18 +318,14 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
                 'used_at' => null,
                 'created_at' => date('Y-m-d H:i:s')
             ];
-            if ($isMenuKey) {
-                $recNew['menu_name'] = 'PHUCVN EXE';
-            }
-            $keys[] = $recNew;
             $createdKeys[] = $keyCode;
         }
         saveKeys($keys);
         $durName = formatDurationLabel($duration);
         $devName = ($maxDevices === 0) ? 'Không giới hạn thiết bị' : "{$maxDevices} thiết bị";
-        $roleLabel = $isMenuKey ? 'MENU · PHUCVN EXE' : strtoupper($role);
-        addLog('admin', $actor, "Tạo {$qty} Key {$roleLabel} mới loại {$durName} (Giới hạn: {$devName})");
-        $msg = "Đã tạo thành công {$qty} Key {$roleLabel} loại {$durName} (Giới hạn: {$devName})!";
+        $roleLabel = strtoupper($role);
+        addLog('admin', $actor, "Tạo {$qty} Key bản quyền mới loại {$durName} (Giới hạn: {$devName})");
+        $msg = "Đã tạo thành công {$qty} Key bản quyền loại {$durName} (Giới hạn: {$devName})!";
         $_SESSION['newly_created_keys'] = $createdKeys;
         $_SESSION['newly_created_meta'] = [
             'duration' => $durName,
@@ -960,9 +956,8 @@ foreach ($allKeys as $k) {
                         <div>
                             <label class="form-label">Gói Bản Quyền</label>
                             <select name="key_role" class="form-select">
-                                <option value="vip">VIP Member (Mở App chính)</option>
-                                <option value="member">Thành Viên Thường (Mở App chính)</option>
-                                <option value="menu">Menu PHUCVN EXE (Key riêng mục Menu PHUCVN EXE)</option>
+                                <option value="vip">VIP Member (Toàn bộ tính năng)</option>
+                                <option value="member">Thành Viên Thường</option>
                             </select>
                         </div>
                         <div>
@@ -1093,7 +1088,6 @@ foreach ($allKeys as $k) {
                             <option value="all">🧩 Tất cả gói Key</option>
                             <option value="vip">VIP</option>
                             <option value="member">Member</option>
-                            <option value="menu">Menu PHUCVN EXE</option>
                         </select>
 
                         <!-- Lọc thời hạn -->
@@ -1165,11 +1159,7 @@ foreach ($allKeys as $k) {
                                         </strong>
                                     </td>
                                     <td>
-                                        <?php if (strtolower((string)($k['role'] ?? '')) === 'menu'): ?>
-                                            <span class="badge" style="background: rgba(168,85,247,0.22); color:#e879f9; border: 1px solid rgba(232,121,249,0.35);">MENU · PHUCVN EXE</span>
-                                        <?php else: ?>
-                                            <span class="badge badge-vip"><?= strtoupper($k['role'] ?? 'VIP') ?></span>
-                                        <?php endif; ?>
+                                        <span class="badge badge-vip"><?= strtoupper($k['role'] ?? 'VIP') ?></span>
                                     </td>
                                     <td>
                                         <?php if ($maxDev === 0): ?>
@@ -2028,9 +2018,11 @@ foreach ($allKeys as $k) {
         function resetKeyFilters() {
             var searchInput = document.getElementById('searchKeyInput');
             var statusSelect = document.getElementById('filterKeyStatus');
+            var roleSelect = document.getElementById('filterKeyRole');
             var durationSelect = document.getElementById('filterKeyDuration');
             if (searchInput) searchInput.value = '';
             if (statusSelect) statusSelect.value = 'all';
+            if (roleSelect) roleSelect.value = 'all';
             if (durationSelect) durationSelect.value = 'all';
             filterKeys();
         }

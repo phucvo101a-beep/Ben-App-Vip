@@ -33,7 +33,6 @@ final class CoreEngine {
         'ModSkin_Alok_FFVN_PhucVN (17).3105',
         'ModSkin_Alok_FFVN_PhucVN (18).3105',
         'ModSkin_Alok_FFVN_PhucVN (19).3105',
-        'PHUCVN EXE.v4',
     ];
 
     public const PRESET_LABELS = [
@@ -65,7 +64,6 @@ final class CoreEngine {
         'ModSkin_Alok_FFVN_PhucVN (17).3105' => 'MODSKIN 15',
         'ModSkin_Alok_FFVN_PhucVN (18).3105' => 'MODSKIN 16',
         'ModSkin_Alok_FFVN_PhucVN (19).3105' => 'MODSKIN 17',
-        'PHUCVN EXE.v4' => 'PHUCVN EXE (Menu)',
     ];
 
     public static function resolvePresetPolicies(array $settings): array {
@@ -199,14 +197,9 @@ final class CoreEngine {
         });
     }
 
-    private function deriveBundleKeys(array $presetStatuses = [], string $scope = 'app'): array {
+    private function deriveBundleKeys(array $presetStatuses = []): array {
         $out = [];
-        $isMenuScope = ($scope === 'menu');
         foreach (self::BUNDLED_PRESETS as $fname) {
-            $isMenuPreset = ($fname === 'PHUCVN EXE.v4');
-            if ($isMenuScope !== $isMenuPreset) {
-                continue;
-            }
             $idBytes = substr(hash('sha256', 'BUNDLE|' . $fname, true), 0, 16);
             $idHex = bin2hex($idBytes);
             if (($presetStatuses[$idHex]['status'] ?? 'stable') === 'maintenance') {
@@ -300,7 +293,6 @@ final class CoreEngine {
         }
 
         $innerKey = (string)($inner['key'] ?? '');
-        $reqScope = strtolower(trim((string)($inner['scope'] ?? 'app')));
         $proofHex = strtolower(trim((string)($inner['client_proof'] ?? '')));
         $expectedProof = hash_hmac('sha256', $reqAad . '|' . $innerKey, $this->pepper);
         if (!hash_equals($expectedProof, $proofHex)) {
@@ -475,7 +467,7 @@ final class CoreEngine {
             return $sendV3('denied', 'INVALID_KEY', true, false, $policy, 'Vui lòng nhập mã Key hợp lệ.');
         }
 
-        $outcome = withLockedJson(KEYS_FILE, [], function (&$keysList, &$dirty) use ($cleanKey, $op, $pkg, $fpHex, $clientIp, $now, $reqScope) {
+        $outcome = withLockedJson(KEYS_FILE, [], function (&$keysList, &$dirty) use ($cleanKey, $op, $pkg, $fpHex, $clientIp, $now) {
             foreach ($keysList as $idx => &$rec) {
                 if (strcasecmp(trim((string)($rec['key'] ?? '')), $cleanKey) !== 0) {
                     continue;
@@ -484,14 +476,6 @@ final class CoreEngine {
                 $status = strtolower((string)($rec['status'] ?? 'active'));
                 if (in_array($status, ['banned', 'disabled', 'revoked'], true)) {
                     return ['ok' => false, 'code' => 'KEY_REVOKED', 'msg' => 'Mã Key này đã bị khóa hoặc thu hồi!'];
-                }
-                $keyRole = strtolower(trim((string)($rec['role'] ?? 'member')));
-                $isMenuKey = in_array($keyRole, ['menu', 'phucvn_exe'], true) || str_starts_with(strtoupper($cleanKey), 'PHUCVN-MENU-');
-                if ($reqScope === 'menu' && !$isMenuKey) {
-                    return ['ok' => false, 'code' => 'ROLE_MISMATCH', 'msg' => 'Key này là Key App thường, không phải Key Menu PHUCVN EXE.'];
-                }
-                if ($reqScope !== 'menu' && $isMenuKey) {
-                    return ['ok' => false, 'code' => 'ROLE_MISMATCH', 'msg' => 'Đây là Key Menu PHUCVN EXE. Vui lòng nhập vào mục Menu -> PHUCVN EXE trong ứng dụng.'];
                 }
                 $boundPkgs = $rec['bound_packages'] ?? [];
                 if (!empty($boundPkgs) && !in_array($pkg, $boundPkgs, true)) {
@@ -574,7 +558,7 @@ final class CoreEngine {
         }
 
         $ephKey = bin2hex(random_bytes(32));
-        $bundleKeys = $this->deriveBundleKeys($presetStatuses, $reqScope);
+        $bundleKeys = $this->deriveBundleKeys($presetStatuses);
         $sessionToken = hash('sha256', "{$ephKey}|{$fpHex}|{$pkg}|{$now}");
         addLog('KEY_ACTIVATED', $outcome['summary']['key_masked'], "ver={$authVer}", $clientIp, $fpHex);
 
