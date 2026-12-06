@@ -1,0 +1,725 @@
+{
+  "schemaVersion": 1,
+  "source": "Antigravity_Input/Analysis_Report/02_network_endpoints & Multi_Dump",
+  "summary": {
+    "vnSplitUrlCount": 159,
+    "maxSplitUrlCount": 158,
+    "liveGameDomains": 21,
+    "liveThirdPartyDomains": 14,
+    "testCount": 7,
+    "devCount": 12,
+    "sbtCount": 5,
+    "apiPathCount": 41
+  },
+  "variantPrimaryEndpoints": {
+    "FreeFireVN": {
+      "bundleId": "com.garena.ffvn",
+      "version": "1.134.1",
+      "versionEndpoint": "https://vnversion.ppmainecoonghj.com/live/",
+      "appStoreUrl": "https://itunes.apple.com/app/id6788307486",
+      "registrationUrl": "https://dangky.ff.garena.vn/?utm_source=client"
+    },
+    "FreeFireMAX": {
+      "bundleId": "com.dts.freefiremax",
+      "version": "2.132.1",
+      "versionEndpoint": "https://version.ffmax.pencilorange.com/live/",
+      "gameDomain": "game.ff.garena.com",
+      "appStoreUrl": "https://itunes.apple.com/app/id1480516829"
+    }
+  },
+  "environments": {
+    "live": {
+      "game_garena": {
+        "urls": {
+          "shared": [
+            {
+              "host": "beepost.beetalkmobile.com",
+              "url": "https://beepost.beetalkmobile.com"
+            },
+            {
+              "host": "chars.intro.ind.freefiremobile.com",
+              "url": "https://chars.intro.ind.freefiremobile.com/api/avatar?region="
+            },
+            {
+              "host": "chars.intro.sea.freefiremobile.com",
+              "url": "https://chars.intro.sea.freefiremobile.com/api/avatar?region="
+            },
+            {
+              "host": "chars.intro.us.freefiremobile.com",
+              "url": "https://chars.intro.us.freefiremobile.com/api/avatar?region="
+            },
+            {
+              "host": "connect.garenanow.com",
+              "url": "https://connect.garenanow.com/app/feedback"
+            },
+            {
+              "host": "dangky.ff.garena.vn",
+              "url": "https://dangky.ff.garena.vn/?utm_source=client"
+            },
+            {
+              "host": "dl-tata.freefireind.in",
+              "url": "https://dl-tata.freefireind.in/common/OB43/CSH/UGC/cdn1.png"
+            },
+            {
+              "host": "dl-tata.freefireind.in",
+              "url": "https://dl-tata.freefireind.in/common/OB49/CSH/UGC/AutoTranslationSetting.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB41/CSH/UGCTemplate/CustomEvent_Max_Mission_close_btn.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB43/CSH/UGC/cdn.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB43/CSH/UGC/cdn1.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB44/CSH/UGC/newmission/CustomEvent_Max_Mission_border1.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB48/CSH/Paloma_CDN.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB48/CSH/UI_HC_Normal_Background.jpg"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB49/CSH/UGC/AutoTranslationSetting.png"
+            },
+            {
+              "host": "dl.dir.freefiremobile.com",
+              "url": "https://dl.dir.freefiremobile.com/common/OB55/CSH/LWHonorChallenge/LWHonorChallenge.ktx"
+            },
+            {
+              "host": "ffinddownload.freefiremobile.com",
+              "url": "https://ffinddownload.freefiremobile.com/"
+            },
+            {
+              "host": "ffshare.garena.com",
+              "url": "https://ffshare.garena.com/"
+            },
+            {
+              "host": "freefiremobile-a.akamaihd.net",
+              "url": "https://freefiremobile-a.akamaihd.net/common/OB12/loading/temproryCDN.jpg"
+            },
+            {
+              "host": "freefiremobile-a.akamaihd.net",
+              "url": "https://freefiremobile-a.akamaihd.net/common/OB17/mode/Rank_BG.png"
+            },
+            {
+              "host": "freefiremobile-a.akamaihd.net",
+              "url": "https://freefiremobile-a.akamaihd.net/common/OB23/version/Patch_Bg.png"
+            },
+            {
+              "host": "freefiremobile-a.akamaihd.net",
+              "url": "https://freefiremobile-a.akamaihd.net/common/OB23/version/Patch_Max_Bg_"
+            },
+            {
+              "host": "freefiremobile-a.akamaihd.net",
+              "url": "https://freefiremobile-a.akamaihd.net/common/OB27/mode/Bomb.jpg"
+            },
+            {
+              "host": "www.freefiremobile.com",
+              "url": "http://www.freefiremobile.com/"
+            },
+            {
+              "host": "www.freefiremobile.com",
+              "url": "http://www.freefiremobile.com/mobile/ff/deeplink"
+            },
+            {
+              "host": "www.freefiremobile.com",
+              "url": "http://www.freefiremobile.com/mobile/ff/deeplink?action=reunion&uid="
+            },
+            {
+              "host": "www.garena.sg",
+              "url": "https://www.garena.sg/privacy"
+            }
+          ],
+          "vn_only": [
+            {
+              "host": "vnversion.ppmainecoonghj.com",
+              "url": "https://vnversion.ppmainecoonghj.com/live/"
+            }
+          ],
+          "max_only": [
+            {
+              "host": "version.ffmax.pencilorange.com",
+              "url": "https://version.ffmax.pencilorange.com/live/"
+            }
+          ]
+        },
+        "domains": {
+          "shared": [
+            "beepost.beetalkmobile.com",
+            "bytesunknowncc.freefiremobile.com",
+            "chars.intro.ind.freefiremobile.com",
+            "chars.intro.sea.freefiremobile.com",
+            "chars.intro.us.freefiremobile.com",
+            "connect.garena.com",
+            "connect.garenanow.com",
+            "dangky.ff.garena.vn",
+            "dl-tata.freefireind.in",
+            "dl.dir.freefiremobile.com",
+            "ffinddownload.freefiremobile.com",
+            "ffshare.garena.com",
+            "freefiremobile-a.akamaihd.net",
+            "msdk.garena.com",
+            "noleak.cdn.freefiremobile.com",
+            "version-internal.garenanow.com",
+            "www.freefiremobile.com",
+            "www.garena.sg"
+          ],
+          "vn_only": [
+            "vnversion.ppmainecoonghj.com"
+          ],
+          "max_only": [
+            "game.ff.garena.com",
+            "version.ffmax.pencilorange.com"
+          ]
+        }
+      },
+      "third_party_sdk_oauth": {
+        "urls": {
+          "shared": [
+            {
+              "host": ".app-measurement.com",
+              "url": "https://%@.app-measurement.com/a"
+            },
+            {
+              "host": "access-auto.line.me",
+              "url": "https://access-auto.line.me/oauth2/v2.1/login"
+            },
+            {
+              "host": "access.line.me",
+              "url": "https://access.line.me/.well-known/openid-configuration"
+            },
+            {
+              "host": "access.line.me",
+              "url": "https://access.line.me/oauth2/v2.1/login"
+            },
+            {
+              "host": "accounts.google.com",
+              "url": "https://accounts.google.com/o/oauth2/revoke"
+            },
+            {
+              "host": "accounts.google.com",
+              "url": "https://accounts.google.com/o/oauth2/v2/auth"
+            },
+            {
+              "host": "api-adservices.apple.com",
+              "url": "https://api-adservices.apple.com/api/v1/"
+            },
+            {
+              "host": "api.line.me",
+              "url": "https://api.line.me"
+            },
+            {
+              "host": "app-measurement.com",
+              "url": "https://app-measurement.com/a"
+            },
+            {
+              "host": "app-measurement.com",
+              "url": "https://app-measurement.com/config/app/%"
+            },
+            {
+              "host": "app-measurement.com",
+              "url": "https://app-measurement.com/config/app/%@?"
+            },
+            {
+              "host": "app-measurement.com",
+              "url": "https://app-measurement.com/sdk-exp"
+            },
+            {
+              "host": "app-measurement.com",
+              "url": "https://app-measurement.com/skan"
+            },
+            {
+              "host": "app.appsflyer.com",
+              "url": "https://app.appsflyer.com"
+            },
+            {
+              "host": "apps.apple.com",
+              "url": "https://apps.apple.com/account/subscriptions"
+            },
+            {
+              "host": "console.firebase.google.com",
+              "url": "https://console.firebase.google.com/"
+            },
+            {
+              "host": "crashlyticsreports-pa.googleapis.com",
+              "url": "https://crashlyticsreports-pa.googleapis.com/v1/firelog/legacy/bbatc"
+            },
+            {
+              "host": "crl.apple.com",
+              "url": "http://crl.apple.com/root.crl0"
+            },
+            {
+              "host": "fb.gg",
+              "url": "https://fb.gg/me/"
+            },
+            {
+              "host": "fcmtoken.googleapis.com",
+              "url": "https://fcmtoken.googleapis.com/register"
+            },
+            {
+              "host": "firebase-settings.crashlytics.com",
+              "url": "https://firebase-settings.crashlytics.com"
+            },
+            {
+              "host": "firebase.google.com",
+              "url": "https://firebase.google.com/docs/cloud-messaging/ios/client#fetching-the-current-registration-token"
+            },
+            {
+              "host": "firebase.google.com",
+              "url": "https://firebase.google.com/docs/cloud-messaging/ios/client#method_swizzling_in_firebase_messaging"
+            },
+            {
+              "host": "firebaseinstallations.googleapis.com",
+              "url": "https://firebaseinstallations.googleapis.com"
+            },
+            {
+              "host": "firebaselogging.googleapis.com",
+              "url": "https://firebaselogging.googleapis.com/v0cc/log/logging-pa.googleapis.com/v1/firelog/legacy/batc"
+            },
+            {
+              "host": "graph.facebook.com",
+              "url": "https://graph.facebook.com/v14.0/"
+            },
+            {
+              "host": "hq1.appsflyer.com",
+              "url": "https://hq1.appsflyer.com/gdpr/opengdpr_requests?api_token="
+            },
+            {
+              "host": "iid.googleapis.com",
+              "url": "https://iid.googleapis.com/iid/register"
+            },
+            {
+              "host": "itunes.apple.com",
+              "url": "https://itunes.apple.com/app/id1300146617"
+            },
+            {
+              "host": "itunes.apple.com",
+              "url": "https://itunes.apple.com/app/id1480516829"
+            },
+            {
+              "host": "oauth.vk.com",
+              "url": "https://oauth.vk.com/authorize"
+            },
+            {
+              "host": "ocsp.apple.com",
+              "url": "http://ocsp.apple.com/ocsp03-aipca040"
+            },
+            {
+              "host": "ocsp.apple.com",
+              "url": "http://ocsp.apple.com/ocsp03-applerootca0"
+            },
+            {
+              "host": "open-api.tiktok.com",
+              "url": "https://open-api.tiktok.com/platform/oauth/connect/index.html"
+            },
+            {
+              "host": "play.google.com",
+              "url": "http://play.google.com/store/account/subscriptions"
+            },
+            {
+              "host": "play.google.com",
+              "url": "https://play.google.com/store/account/subscriptions"
+            },
+            {
+              "host": "reports.crashlytics.com",
+              "url": "https://reports.crashlytics.com"
+            },
+            {
+              "host": "support.google.com",
+              "url": "https://support.google.com/admob/answer/6383165"
+            },
+            {
+              "host": "twitter.com",
+              "url": "https://twitter.com/%"
+            },
+            {
+              "host": "twitter.com",
+              "url": "https://twitter.com/%@/status/%@"
+            },
+            {
+              "host": "twitter.com",
+              "url": "https://twitter.com/search?q=%"
+            },
+            {
+              "host": "twitter.com",
+              "url": "https://twitter.com/search?q=%@&src=ctag"
+            },
+            {
+              "host": "update.crashlytics.com",
+              "url": "https://update.crashlytics.com"
+            },
+            {
+              "host": "vk.cc",
+              "url": "https://vk.cc/cE6hnt"
+            },
+            {
+              "host": "www.apple.com",
+              "url": "http://www.apple.com/DTDs/PropertyList-1.0.dtd"
+            },
+            {
+              "host": "www.apple.com",
+              "url": "https://www.apple.com/appleca/"
+            },
+            {
+              "host": "www.facebook.com",
+              "url": "https://www.facebook.com/"
+            },
+            {
+              "host": "www.google.com.sg",
+              "url": "https://www.google.com.sg/"
+            },
+            {
+              "host": "www.googleadservices.com",
+              "url": "https://www.googleadservices.com/pagead/conversion/app/deeplink?sdk_version=%"
+            },
+            {
+              "host": "www.googleadservices.com",
+              "url": "https://www.googleadservices.com/pagead/conversion/app/deeplink?sdk_version=%@&rdid=%@&id_type=idfa&bundleid=%@&retry=%@"
+            },
+            {
+              "host": "www.googleapis.com",
+              "url": "https://www.googleapis.com/auth/userinfo.email"
+            },
+            {
+              "host": "www.googleapis.com",
+              "url": "https://www.googleapis.com/auth/userinfo.profile"
+            },
+            {
+              "host": "www.googleapis.com",
+              "url": "https://www.googleapis.com/oauth2/v3/userinfo"
+            },
+            {
+              "host": "www.googleapis.com",
+              "url": "https://www.googleapis.com/oauth2/v4/token"
+            },
+            {
+              "host": "www.gstatic.com",
+              "url": "https://www.gstatic.com/firebase/ssl/roots.pem"
+            },
+            {
+              "host": "www.twitter.com",
+              "url": "https://www.twitter.com/%"
+            },
+            {
+              "host": "www.twitter.com",
+              "url": "https://www.twitter.com/%@"
+            },
+            {
+              "host": "www.twitter.com",
+              "url": "https://www.twitter.com/%@/status/%@"
+            },
+            {
+              "host": "www.twitter.com",
+              "url": "https://www.twitter.com/hashtag/%"
+            },
+            {
+              "host": "www.twitter.com",
+              "url": "https://www.twitter.com/hashtag/%@"
+            }
+          ],
+          "vn_only": [
+            {
+              "host": "itunes.apple.com",
+              "url": "https://itunes.apple.com/app/id6788307486"
+            }
+          ],
+          "max_only": []
+        },
+        "domains": {
+          "shared": [
+            "app.appsflyer.com",
+            "crashlyticsreports-pa.googleapis.com",
+            "fcmtoken.googleapis.com",
+            "firebase-settings.crashlytics.com",
+            "firebaseinstallations.googleapis.com",
+            "firebaselogging.googleapis.com",
+            "gitlab.appsflyer.com",
+            "hq1.appsflyer.com",
+            "iid.googleapis.com",
+            "logging-pa.googleapis.com",
+            "oauth2.googleapis.com",
+            "reports.crashlytics.com",
+            "update.crashlytics.com",
+            "www.googleapis.com"
+          ],
+          "vn_only": [],
+          "max_only": []
+        }
+      }
+    },
+    "test": {
+      "urls": [
+        {
+          "host": "firebase.google.com",
+          "url": "https://firebase.google.com/docs/crashlytics/get-started?platform=ios#force-test-crash",
+          "presence": "Both"
+        },
+        {
+          "host": "noleak.cdn.freefiremobile.com",
+          "url": "https://noleak.cdn.freefiremobile.com/pr/ABHotUpdates/testVoiceCDN/canNotHelp.wav",
+          "presence": "Both"
+        },
+        {
+          "host": "testbeepost.beetalkmobile.com",
+          "url": "https://testbeepost.beetalkmobile.com",
+          "presence": "Both"
+        },
+        {
+          "host": "testconnect.garena.com",
+          "url": "https://testconnect.garena.com/",
+          "presence": "Both"
+        }
+      ],
+      "domains": [
+        {
+          "domain": "testbeepost.beetalkmobile.com",
+          "presence": "Both"
+        },
+        {
+          "domain": "testconnect.garena.com",
+          "presence": "Both"
+        },
+        {
+          "domain": "testmsdk.garena.com",
+          "presence": "Both"
+        }
+      ]
+    },
+    "dev": {
+      "urls": [
+        {
+          "host": "dev.twitter.com",
+          "url": "https://dev.twitter.com/twitterkit/ios/compose-tweets#presenting-a-basic-composer",
+          "presence": "Both"
+        },
+        {
+          "host": "dev.twitter.com",
+          "url": "https://dev.twitter.com/twitterkit/ios/installation",
+          "presence": "Both"
+        },
+        {
+          "host": "developer.apple.com",
+          "url": "https://developer.apple.com/documentation/apptrackingtransparency",
+          "presence": "Both"
+        },
+        {
+          "host": "developers.facebook.com",
+          "url": "https://developers.facebook.com/apps/%",
+          "presence": "Both"
+        },
+        {
+          "host": "developers.facebook.com",
+          "url": "https://developers.facebook.com/apps/%@/settings/advanced/",
+          "presence": "Both"
+        },
+        {
+          "host": "developers.facebook.com",
+          "url": "https://developers.facebook.com/docs/app-events/getting-started-app-events-ios#disable-auto-events",
+          "presence": "Both"
+        },
+        {
+          "host": "developers.facebook.com",
+          "url": "https://developers.facebook.com/docs/ios/getting-started",
+          "presence": "Both"
+        },
+        {
+          "host": "developers.facebook.com",
+          "url": "https://developers.facebook.com/docs/ios/getting-started#configure-your-project",
+          "presence": "Both"
+        },
+        {
+          "host": "device-provisioning.googleapis.com",
+          "url": "https://device-provisioning.googleapis.com/checkin",
+          "presence": "Both"
+        }
+      ],
+      "domains": [
+        {
+          "domain": "devconnect.garena.com",
+          "presence": "Both"
+        },
+        {
+          "domain": "device-provisioning.googleapis.com",
+          "presence": "Both"
+        },
+        {
+          "domain": "devmsdk.garena.com",
+          "presence": "Both"
+        }
+      ]
+    },
+    "sbt": {
+      "urls": [
+        {
+          "host": "sbt-auth.garenanow.com",
+          "url": "https://sbt-auth.garenanow.com/",
+          "presence": "Both"
+        },
+        {
+          "host": "version-internal.garenanow.com",
+          "url": "https://version-internal.garenanow.com/sbt/",
+          "presence": "Both"
+        },
+        {
+          "host": "version-internal.garenanow.com",
+          "url": "https://version-internal.garenanow.com/sbt/ABHotUpdates/",
+          "presence": "Both"
+        },
+        {
+          "host": "version-internal.garenanow.com",
+          "url": "https://version-internal.garenanow.com/sbt/ABHotUpdates/IconCDN/",
+          "presence": "Both"
+        }
+      ],
+      "domains": [
+        {
+          "domain": "sbt-auth.garenanow.com",
+          "presence": "Both"
+        }
+      ]
+    },
+    "other_non_prod": {
+      "urls": [
+        {
+          "host": "dummyapiverylong-dummy.google.com",
+          "url": "https://dummyapiverylong-dummy.google.com/dummy/api/very/long",
+          "presence": "Both"
+        },
+        {
+          "host": "example.invalid",
+          "url": "http://example.invalid",
+          "presence": "Both"
+        },
+        {
+          "host": "taillog.herokuapp.com",
+          "url": "https://taillog.herokuapp.com/entries",
+          "presence": "Both"
+        }
+      ],
+      "domains": []
+    }
+  },
+  "apiPaths": [
+    "/api/device/register",
+    "/api/device/tag/delete",
+    "/api/device/tag/set",
+    "/friendship/v1/status",
+    "/graph/v2/friends",
+    "/graph/v2/friends/approvers",
+    "/graph/v2/groups",
+    "/graph/v2/groups/",
+    "/graph/v2/ots/friends",
+    "/graph/v2/ots/groups",
+    "/method/auth.getVKConnectSettings",
+    "/method/auth.logout",
+    "/oauth/authorize",
+    "/oauth2/v2.1/authorize/consent",
+    "/openchat/v1/openchats",
+    "/openchat/v1/openchats/",
+    "/openchat/v1/terms/agreement",
+    "/shortlink-sdk/v2/%@?id=%@",
+    "/spi/v2/platforms/",
+    "api/msdk/v2/apple/commit",
+    "api/msdk/v2/info/app-items",
+    "api/msdk/v2/info/event/config",
+    "api/msdk/v2/info/event/pricing",
+    "api/msdk/v2/info/pricing",
+    "api/msdk/v2/info/rebates",
+    "api/msdk/v2/pay/eligibility",
+    "api/msdk/v2/pay/event/cancel",
+    "api/msdk/v2/pay/event/init",
+    "api/msdk/v2/pay/test-channel/commit",
+    "api/msdk/v2/rebates/redeem",
+    "api/v1/game/local-requirement",
+    "api/v1/game/local-requirement/user-info",
+    "api/v1/id-verification/%@/configuration",
+    "api/v1/id-verification/%@/user/general-info",
+    "api/v1/id-verification/%@/user:update-age-group",
+    "api/v1/id-verification/configuration",
+    "api/v1/oauth/guest/swap:exchange_session",
+    "api/v2/oauth/guest/token:grant",
+    "api/v2/oauth/guest:register",
+    "device/api/v1/ios/device-id:generate",
+    "device/api/v1/ios/device-id:refresh"
+  ],
+  "templateUrls": [
+    "https://%@/o/oauth2/v2/auth",
+    "https://%@adrevenue.%@/api/v2/generic/v%@/ios?app_id=%@",
+    "https://%@adrevenue.%@/api/v2/log/AdImpression/v%@/ios?app_id=%@",
+    "https://%@ars.%@/api/v2/ios/validate_subscription?app_id=%@",
+    "https://%@attr.%@/api/v%@/ios%@?app_id=%@&buildnumber=%@",
+    "https://%@conversions.%@/api/v%@/ios%@?app_id=%@&buildnumber=%@",
+    "https://%@dynamic-config-api.%@/api/dynamic-config/1",
+    "https://%@dynamic-report-api.%@/api/dynamic-report/1",
+    "https://%@inapps.%@/api/v%@/ios%@?app_id=%@&buildnumber=%@",
+    "https://%@launches.%@/api/v%@/ios%@?app_id=%@&buildnumber=%@",
+    "https://%@monitorsdk.%@/api/remote-debug/v2.0?app_id=id%@&device_tracking_disabled=false",
+    "https://%@register.%@/api/v%@/iosevent?buildnumber=%@&app_id=%@",
+    "https://%@skadsdk.%@/api/v2.0/rules?uid=%@&app_id=id%@&currency=%@&sdk_version=%@&os_version=%@",
+    "https://%@validate.%@/api/v%@/ios%@?app_id=%@&buildnumber=%@",
+    "https://%@viap.%@/api/v1/ios/validate_purchase?app_id=%@"
+  ],
+  "docsAndSpecs": [
+    "http://curl.haxx.se/docs/http-cookies.html",
+    "http://go.microsoft.com/fwlink/?linkid=14202",
+    "http://goo.gl/9vSsPb",
+    "http://goo.gl/RfcP7r",
+    "http://lame.sf.net",
+    "http://schemas.microsoft.com/clr/assem/",
+    "http://schemas.microsoft.com/clr/ns/",
+    "http://schemas.microsoft.com/clr/nsassem/",
+    "http://stackoverflow.com/q/11564914",
+    "http://stackoverflow.com/q/14436606/",
+    "http://stackoverflow.com/q/14436606/;/?:@&=+$",
+    "http://stackoverflow.com/q/2152978/23354",
+    "http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
+    "http://www.w3.org/2000/09/xmldsig#dsa-sha1",
+    "http://www.w3.org/2000/09/xmldsig#hmac-sha1",
+    "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+    "http://www.w3.org/2000/09/xmldsig#sha1",
+    "http://www.w3.org/2001/04/xmldsig-more#hmac-ripemd160",
+    "http://www.w3.org/2001/04/xmldsig-more#hmac-sha256",
+    "http://www.w3.org/2001/04/xmldsig-more#hmac-sha384",
+    "http://www.w3.org/2001/04/xmldsig-more#hmac-sha512",
+    "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384",
+    "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512",
+    "http://www.w3.org/2001/04/xmldsig-more#sha384",
+    "http://www.w3.org/2001/04/xmlenc#sha256",
+    "http://www.w3.org/2001/04/xmlenc#sha512",
+    "http://www.w3.org/2001/XMLSchema",
+    "http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time",
+    "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+    "http://www.webrtc.org/experiments/rtp-hdrext/color-space",
+    "http://www.webrtc.org/experiments/rtp-hdrext/corruption-detection",
+    "http://www.webrtc.org/experiments/rtp-hdrext/generic-frame-descriptor-00",
+    "http://www.webrtc.org/experiments/rtp-hdrext/inband-cn",
+    "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay",
+    "http://www.webrtc.org/experiments/rtp-hdrext/transport-wide-cc-02",
+    "http://www.webrtc.org/experiments/rtp-hdrext/video-content-type",
+    "http://www.webrtc.org/experiments/rtp-hdrext/video-frame-tracking-id",
+    "http://www.webrtc.org/experiments/rtp-hdrext/video-layers-allocation00",
+    "http://www.webrtc.org/experiments/rtp-hdrext/video-timing",
+    "https://aomediacodec.github.io/av1-rtp-spec/#dependency-descriptor-rtp-header-extension",
+    "https://docs.unity3d.com/2022.3/Documentation/Manual/UIE-sprite.html",
+    "https://docs.unity3d.com/Packages/com.unity.ai.navigation",
+    "https://docs.unity3d.com/Packages/com.unity.ai.navigation@1.1/manual/NavMeshAgent.html",
+    "https://github.com/mgravell/protobuf-net",
+    "https://goo.gl/YNbdK2",
+    "https://goo.gl/ctyzm8",
+    "https://goo.gl/txkZbE",
+    "https://tools.ietf.org/html/rfc6749#section-5.2",
+    "https://www.youtube.com/watch?v=TPSFCsz40iU"
+  ]
+}

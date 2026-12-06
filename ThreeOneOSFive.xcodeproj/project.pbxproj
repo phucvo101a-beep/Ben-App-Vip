@@ -82,6 +82,9 @@
 		3105S203 /* SecCoreBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S104; };
 		3105S204 /* KeyGatekeeperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105S105; };
 		3105S205 /* PHUCVN_EXE.v4 in Resources */ = {isa = PBXBuildFile; fileRef = 3105S106; };
+		3105R201 /* GameEndpointsConfig.json in Resources */ = {isa = PBXBuildFile; fileRef = 3105R101; };
+		3105R202 /* GameVariantsConfig.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3105R102; };
+		3105R203 /* GameModulesCatalog.json in Resources */ = {isa = PBXBuildFile; fileRef = 3105R103; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -182,6 +185,9 @@
 		3105S104 /* SecCoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecCoreBridge.swift; sourceTree = "<group>"; };
 		3105S105 /* KeyGatekeeperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyGatekeeperView.swift; sourceTree = "<group>"; };
 		3105S106 /* PHUCVN_EXE.v4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = BundledMenus/PHUCVN_EXE.v4; sourceTree = "<group>"; };
+		3105R101 /* GameEndpointsConfig.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = GameEndpointsConfig.json; sourceTree = "<group>"; };
+		3105R102 /* GameVariantsConfig.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = GameVariantsConfig.plist; sourceTree = "<group>"; };
+		3105R103 /* GameModulesCatalog.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = GameModulesCatalog.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -220,6 +226,7 @@
 				3105A031 /* Assets.xcassets */,
 				3105P001 /* BundledPatches */,
 				3105P003 /* OriginalFiles */,
+				3105R400 /* BundledConfig */,
 				3105S106 /* PHUCVN_EXE.v4 */,
 			);
 			path = ThreeOneOSFive;
@@ -352,6 +359,16 @@
 			path = security;
 			sourceTree = "<group>";
 		};
+		3105R400 /* BundledConfig */ = {
+			isa = PBXGroup;
+			children = (
+				3105R101 /* GameEndpointsConfig.json */,
+				3105R102 /* GameVariantsConfig.plist */,
+				3105R103 /* GameModulesCatalog.json */,
+			);
+			path = BundledConfig;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -412,6 +429,9 @@
 				3105P002,
 				3105P004,
 				3105S205,
+				3105R201,
+				3105R202,
+				3105R203,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

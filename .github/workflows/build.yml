@@ -56,7 +56,19 @@ jobs:
           fi
 
           plutil -lint "$SOURCE/Info.plist"
+          plutil -lint "$SOURCE/ThreeOneOSFive.entitlements"
           plutil -lint "$PROJECT/project.pbxproj"
+
+          CONFIG_DIR="$SOURCE/BundledConfig"
+          for cfg in GameEndpointsConfig.json GameVariantsConfig.plist GameModulesCatalog.json; do
+            if [ ! -s "$CONFIG_DIR/$cfg" ]; then
+              echo "::error::Missing or empty bundled config: $CONFIG_DIR/$cfg"
+              exit 1
+            fi
+          done
+          plutil -lint "$CONFIG_DIR/GameVariantsConfig.plist"
+          python3 -m json.tool "$CONFIG_DIR/GameEndpointsConfig.json" > /dev/null
+          python3 -m json.tool "$CONFIG_DIR/GameModulesCatalog.json" > /dev/null
 
           echo "Source structure verified."
 
@@ -346,6 +358,16 @@ jobs:
           echo "Bundle ID: $BUNDLE_ID"
           echo "Executable: $EXECUTABLE"
 
+          for cfg in GameEndpointsConfig.json GameVariantsConfig.plist GameModulesCatalog.json; do
+            if [ ! -s "$APP/$cfg" ]; then
+              echo "::error::Bundled config missing or empty in $APP: $cfg"
+              exit 1
+            fi
+          done
+          plutil -lint "$APP/GameVariantsConfig.plist"
+          python3 -m json.tool "$APP/GameEndpointsConfig.json" > /dev/null
+          python3 -m json.tool "$APP/GameModulesCatalog.json" > /dev/null
+
           file "$APP/$EXECUTABLE"
 
           echo "app=$APP" >> "$GITHUB_OUTPUT"
@@ -413,8 +435,24 @@ jobs:
             exit 1
           fi
 
-          /usr/bin/unzip -l "$IPA" | grep -E \
-            'Payload/3105\.app/(Info\.plist|3105|PHUCVN_EXE\.v4|Frameworks/libsec_core\.dylib|_CodeSignature/CodeResources)$'
+          IPA_LIST=$(/usr/bin/unzip -l "$IPA")
+          echo "$IPA_LIST" | grep -E \
+            'Payload/3105\.app/(Info\.plist|3105|PHUCVN_EXE\.v4|GameEndpointsConfig\.json|GameVariantsConfig\.plist|GameModulesCatalog\.json|Frameworks/libsec_core\.dylib|_CodeSignature/CodeResources)$'
+
+          for req in \
+            "Payload/3105.app/Info.plist" \
+            "Payload/3105.app/3105" \
+            "Payload/3105.app/PHUCVN_EXE.v4" \
+            "Payload/3105.app/GameEndpointsConfig.json" \
+            "Payload/3105.app/GameVariantsConfig.plist" \
+            "Payload/3105.app/GameModulesCatalog.json" \
+            "Payload/3105.app/Frameworks/libsec_core.dylib" \
+            "Payload/3105.app/_CodeSignature/CodeResources"; do
+            if ! echo "$IPA_LIST" | grep -Fq "$req"; then
+              echo "::error::Missing required entry in IPA: $req"
+              exit 1
+            fi
+          done
 
           echo "IPA verification successful."
 
