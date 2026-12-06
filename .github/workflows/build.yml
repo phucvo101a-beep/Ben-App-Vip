@@ -236,7 +236,7 @@ jobs:
           set -euo pipefail
 
           PACKAGE="$RUNNER_TEMP/3105-package"
-          OUTPUT="$GITHUB_WORKSPACE/3105-x-nminhios-unsigned.ipa"
+          OUTPUT="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
 
           rm -rf "$PACKAGE"
           mkdir -p "$PACKAGE/Payload"
@@ -259,7 +259,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          IPA="$GITHUB_WORKSPACE/3105-x-nminhios-unsigned.ipa"
+          IPA="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
 
           if [ ! -s "$IPA" ]; then
             echo "::error::IPA file missing or empty"
@@ -274,8 +274,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 3105-unsigned-ipa
-          path: 3105-x-nminhios-unsigned.ipa
+          name: PHUCVN DEV IPA
+          path: PHUCVN DEV IPA.ipa
           if-no-files-found: error
           retention-days: 7
 

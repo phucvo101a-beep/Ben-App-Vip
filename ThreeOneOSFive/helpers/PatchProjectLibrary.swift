@@ -37,6 +37,8 @@ struct PatchPasswordRequest: Identifiable {
 enum PatchProjectLibrary {
     private static let authorCopiesDirectoryName = ".AuthorCopies"
     private static let originsDirectoryName = ".Origins"
+    private static let bundledSeededDirectoryName = ".BundledSeeded"
+    private static let bundledPatchesSubdirectory = "BundledPatches"
 
     static func packageRootURL(fileManager: FileManager = .default) throws -> URL {
         let base = try fileManager.url(
@@ -58,6 +60,7 @@ enum PatchProjectLibrary {
     }
 
     static func load(fileManager: FileManager = .default) -> [PatchLibraryItem] {
+        seedBundledPackagesIfNeeded(fileManager: fileManager)
         guard let root = try? packageRootURL(fileManager: fileManager),
               let urls = try? fileManager.contentsOfDirectory(
                 at: root,
@@ -141,14 +144,11 @@ enum PatchProjectLibrary {
             destination = existingURL
         } else {
             let root = try packageRootURL(fileManager: fileManager)
-            let baseName = sanitizedFilename(projectName)
-            var candidate = root.appendingPathComponent(baseName).appendingPathExtension("3105")
-            var suffix = 2
-            while fileManager.fileExists(atPath: candidate.path) {
-                candidate = root.appendingPathComponent("\(baseName)-\(suffix)").appendingPathExtension("3105")
-                suffix += 1
-            }
-            destination = candidate
+            destination = nextAvailablePackageURL(
+                in: root,
+                baseName: sanitizedFilename(projectName),
+                fileManager: fileManager
+            )
         }
         try data.write(to: destination, options: [.atomic, .completeFileProtection])
         return destination
@@ -340,6 +340,84 @@ enum PatchProjectLibrary {
             fileManager: fileManager
         )
         return project
+    }
+
+    /// Copies any `.3105` packages bundled inside the app into `PatchProjects` once per filename.
+    static func seedBundledPackagesIfNeeded(fileManager: FileManager = .default) {
+        let bundledURLs = (
+            Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: bundledPatchesSubdirectory) ?? []
+        ) + (
+            Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: nil) ?? []
+        )
+        guard !bundledURLs.isEmpty,
+              let root = try? packageRootURL(fileManager: fileManager),
+              let seededRoot = try? bundledSeededRootURL(fileManager: fileManager) else {
+            return
+        }
+
+        var existingIDs = Set<UUID>()
+        if let existingURLs = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
+        ) {
+            for url in existingURLs where url.pathExtension.lowercased() == "3105" {
+                if let data = try? readPackage(at: url),
+                   let summary = try? PatchPackageCodec.inspect(data) {
+                    existingIDs.insert(summary.packageID)
+                }
+            }
+        }
+
+        var seenFilenames = Set<String>()
+        for bundledURL in bundledURLs {
+            let filename = bundledURL.lastPathComponent
+            guard seenFilenames.insert(filename).inserted else { continue }
+            let markerURL = seededRoot.appendingPathComponent(filename)
+            if fileManager.fileExists(atPath: markerURL.path) {
+                continue
+            }
+            do {
+                let data = try readPackage(at: bundledURL)
+                let summary = try PatchPackageCodec.inspect(data)
+                if !existingIDs.contains(summary.packageID) {
+                    let rawBaseName = (filename as NSString).deletingPathExtension
+                    let destination = nextAvailablePackageURL(
+                        in: root,
+                        baseName: rawBaseName.isEmpty ? "Patch" : rawBaseName,
+                        fileManager: fileManager
+                    )
+                    try data.write(to: destination, options: [.atomic, .completeFileProtection])
+                    existingIDs.insert(summary.packageID)
+                }
+                try Data().write(to: markerURL, options: [.atomic, .completeFileProtection])
+            } catch {
+                log("patch: failed to seed bundled package \(filename)")
+            }
+        }
+    }
+
+    private static func nextAvailablePackageURL(
+        in root: URL,
+        baseName: String,
+        fileManager: FileManager
+    ) -> URL {
+        var candidate = root.appendingPathComponent(baseName).appendingPathExtension("3105")
+        var suffix = 2
+        while fileManager.fileExists(atPath: candidate.path) {
+            candidate = root.appendingPathComponent("\(baseName)-\(suffix)").appendingPathExtension("3105")
+            suffix += 1
+        }
+        return candidate
+    }
+
+    private static func bundledSeededRootURL(
+        fileManager: FileManager
+    ) throws -> URL {
+        let root = try packageRootURL(fileManager: fileManager)
+            .appendingPathComponent(bundledSeededDirectoryName, isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
     }
 
     private static func sanitizedFilename(_ rawName: String) -> String {
