@@ -179,7 +179,7 @@ enum PatchPackageError: Error, Equatable {
     case invalidProject
     case keychainFailed
     case targetAppUnavailable(String)
-    case missingAppGroupEntitlement
+    case missingAppGroupEntitlement(String)
     case symbolicLinkUnsupported
     case targetOccupied(String)
     case projectAlreadyApplied
@@ -233,7 +233,9 @@ extension PatchPackageError: LocalizedError {
 
     var localizationArgument: String? {
         switch self {
-        case .targetAppUnavailable(let bundleID), .targetOccupied(let bundleID):
+        case .targetAppUnavailable(let bundleID),
+             .targetOccupied(let bundleID),
+             .missingAppGroupEntitlement(let bundleID):
             return bundleID
         case .restoreTargetsChanged(let paths):
             return paths.joined(separator: "\n")

@@ -134,7 +134,7 @@ enum DevicePatchService {
                !KernelExploit.hasSandboxAccess(),
                !WQHasAppGroup(),
                !WQWorseQueryProbeSampleAppAccess() {
-                throw PatchPackageError.missingAppGroupEntitlement
+                throw PatchPackageError.missingAppGroupEntitlement(ContainerStore.appGroupDiagnostics())
             }
             throw PatchPackageError.targetAppUnavailable(bundleID)
         }

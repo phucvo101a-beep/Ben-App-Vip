@@ -203,7 +203,7 @@
 "patch.error.replacement_required" = "Hãy chọn tệp thay thế cho mọi đường dẫn đích trước khi lưu.";
 "patch.error.keychain" = "Không thể lưu hoặc đọc khóa mở gói một cách an toàn.";
 "patch.error.app_unavailable" = "Ứng dụng %@ chưa được cài hoặc không thể mở. Bản chỉnh sửa chưa thay đổi tệp nào.";
-"patch.error.missing_app_group" = "Ứng dụng chưa có quyền App Group cho iOS 26/27. Hãy ký và cài lại IPA bằng AltStore, SideStore, Impactor, LiveContainer hoặc chứng chỉ giữ App Group.";
+"patch.error.missing_app_group" = "Ứng dụng chưa có quyền App Group cho iOS 26/27. Hãy ký và cài lại IPA bằng AltStore, SideStore, Impactor, LiveContainer hoặc chứng chỉ giữ App Group.\n\n%@";
 "patch.error.target_occupied" = "Đường dẫn %@ đã được một dự án chỉnh sửa khác sử dụng. Hãy khôi phục dự án đó trước khi áp dụng bản chỉnh sửa này.";
 "patch.error.already_applied" = "Bản chỉnh sửa này đang hoạt động. Hãy đặt lại theo gói hoặc khôi phục tệp gốc trước khi áp dụng lại.";
 "patch.error.restore_targets_changed" = "Các tệp sau đã thay đổi sau khi áp dụng và cần xác nhận trước khi khôi phục:\n%@";

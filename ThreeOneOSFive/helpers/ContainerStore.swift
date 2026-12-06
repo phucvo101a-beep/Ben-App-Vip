@@ -636,6 +636,10 @@ enum ContainerStore {
         _ = WQGrantPath(directory.path)
     }
 
+    static func appGroupDiagnostics() -> String {
+        WQAppGroupDiagnosticReport()
+    }
+
     static func containersFromFilesystem() -> [InstalledApp] {
         let grantedDirectories = enumerateDirectoriesWithTraversalGrant(path: appDataRoot)
         let dirs: [String]

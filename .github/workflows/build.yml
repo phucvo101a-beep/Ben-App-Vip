@@ -252,20 +252,42 @@ jobs:
           set -euo pipefail
 
           PACKAGE="$RUNNER_TEMP/3105-package"
+          VERIFY_DIR="$RUNNER_TEMP/3105-ipa-verify"
           OUTPUT="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
+          ENTITLEMENTS="$GITHUB_WORKSPACE/ThreeOneOSFive/ThreeOneOSFive.entitlements"
 
-          rm -rf "$PACKAGE"
+          if [ ! -f "$ENTITLEMENTS" ]; then
+            echo "::error::ThreeOneOSFive.entitlements missing"
+            exit 1
+          fi
+          plutil -lint "$ENTITLEMENTS"
+
+          rm -rf "$PACKAGE" "$VERIFY_DIR"
           mkdir -p "$PACKAGE/Payload"
 
           /usr/bin/ditto \
             "$APP" \
             "$PACKAGE/Payload/3105.app"
 
+          echo "Ad-hoc signing Payload/3105.app with App Group entitlements before packaging..."
+          /usr/bin/codesign -f -s - --entitlements "$ENTITLEMENTS" --timestamp=none "$PACKAGE/Payload/3105.app"
+          /usr/bin/codesign --verify --deep --strict "$PACKAGE/Payload/3105.app"
+          /usr/bin/codesign -d --entitlements :- "$PACKAGE/Payload/3105.app" 2>&1 | grep -q "com.apple.security.application-groups"
+
           cd "$PACKAGE"
 
           /usr/bin/zip -qry "$OUTPUT" Payload
 
           /usr/bin/unzip -tq "$OUTPUT"
+
+          echo "Verifying entitlements inside packaged IPA..."
+          mkdir -p "$VERIFY_DIR"
+          /usr/bin/unzip -q "$OUTPUT" -d "$VERIFY_DIR"
+          /usr/bin/codesign --verify --deep --strict "$VERIFY_DIR/Payload/3105.app"
+          IPA_ENTITLEMENTS=$(/usr/bin/codesign -d --entitlements :- "$VERIFY_DIR/Payload/3105.app" 2>&1)
+          echo "$IPA_ENTITLEMENTS"
+          echo "$IPA_ENTITLEMENTS" | grep -q "com.apple.security.application-groups"
+          rm -rf "$VERIFY_DIR"
 
           echo "IPA CREATED SUCCESSFULLY"
           ls -lh "$OUTPUT"
