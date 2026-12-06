@@ -852,7 +852,7 @@ foreach ($allKeys as $k) {
         .nav-btn { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: #cbd5e1; padding: 7px 14px; border-radius: var(--radius-md); text-decoration: none; font-size: 13px; font-weight: 600; transition: all 0.2s; }
         .nav-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
         .nav-btn.logout { color: #fca5a5; border-color: rgba(239,68,68,0.3); }
-        .container { max-width: 1240px; margin: 0 auto; padding: 24px; }
+        .container { max-width: 1460px; margin: 0 auto; padding: 20px 24px; }
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
         .stat-card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px 20px; display: flex; align-items: center; justify-content: space-between; }
         .stat-val { font-size: 26px; font-weight: 800; color: #fff; margin-top: 4px; }
@@ -869,8 +869,10 @@ foreach ($allKeys as $k) {
         .card-title { font-size: 16px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 8px; }
         .table-responsive { width: 100%; overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; text-align: left; }
-        th { background: rgba(255,255,255,0.03); color: var(--text-muted); font-weight: 600; font-size: 12.5px; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-        td { padding: 13px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; color: #cbd5e1; vertical-align: middle; }
+        th { background: rgba(255,255,255,0.03); color: var(--text-muted); font-weight: 600; font-size: 12px; padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        td { padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; color: #cbd5e1; vertical-align: middle; }
+        .keys-table th, .keys-table td { padding: 10px 8px; }
+        .keys-table .code-box { padding: 4px 8px; font-size: 11.5px; letter-spacing: 0.2px; }
         tr:hover td { background: rgba(255,255,255,0.02); }
         .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
         .badge-active { background: rgba(16, 185, 129, 0.15); color: #34d399; }
@@ -894,7 +896,7 @@ foreach ($allKeys as $k) {
         .btn-sm { padding: 5px 10px; font-size: 11.5px; }
         .hour-chip { background: rgba(6,182,212,0.12); color: #22d3ee; border: 1px solid rgba(6,182,212,0.28); border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
         .hour-chip:hover { background: rgba(6,182,212,0.28); color: #fff; }
-        .extend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+        .extend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
         .extend-subcard { background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-md); padding: 16px; }
         .alert { padding: 12px 16px; border-radius: var(--radius-md); margin-bottom: 20px; font-size: 13.5px; }
         .alert-success { background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #6ee7b7; }
@@ -1338,16 +1340,16 @@ foreach ($allKeys as $k) {
                 </div>
 
                 <div class="table-responsive">
-                    <table>
+                    <table class="keys-table">
                         <thead>
                             <tr>
-                                <th style="white-space: nowrap; min-width: 240px;">MÃ KEY</th>
-                                <th>LOẠI THỜI HẠN</th>
-                                <th>GÓI</th>
-                                <th>TRẠNG THÁI & GIỚI HẠN</th>
+                                <th style="white-space: nowrap;">MÃ KEY</th>
+                                <th style="white-space: nowrap;">LOẠI THỜI HẠN</th>
+                                <th style="white-space: nowrap;">GÓI</th>
+                                <th style="white-space: nowrap;">TRẠNG THÁI &amp; GIỚI HẠN</th>
                                 <th>THIẾT BỊ ĐÃ KÍCH HOẠT (HWID)</th>
-                                <th>NGÀY TẠO</th>
-                                <th>THAO TÁC</th>
+                                <th style="white-space: nowrap;">NGÀY TẠO</th>
+                                <th style="white-space: nowrap; text-align: right;">THAO TÁC</th>
                             </tr>
                         </thead>
                         <tbody id="keysTableBody">
@@ -1453,13 +1455,13 @@ foreach ($allKeys as $k) {
                                         <?php if (empty($k['devices'])): ?>
                                             <span style="color:#64748b; font-size: 12px;"><i class="fa-solid fa-circle-minus"></i> Chưa có máy nào</span>
                                         <?php else: ?>
-                                            <div style="display: flex; flex-direction: column; gap: 6px; max-width: 390px;">
+                                            <div style="display: flex; flex-direction: column; gap: 6px; max-width: 265px; min-width: 0;">
                                                 <?php foreach ($k['devices'] as $d):
                                                     $devHwid = trim((string)($d['hwid'] ?? ''));
                                                     $banInfo = $bannedHwidMap[strtolower($devHwid)] ?? null;
                                                 ?>
-                                                    <div style="background: <?= $banInfo ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)' ?>; border: 1px solid <?= $banInfo ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.08)' ?>; border-radius: 6px; padding: 6px 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px;">
-                                                        <div style="overflow: hidden; flex: 1;">
+                                                    <div style="background: <?= $banInfo ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.03)' ?>; border: 1px solid <?= $banInfo ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.08)' ?>; border-radius: 6px; padding: 6px 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0;">
+                                                        <div style="overflow: hidden; flex: 1; min-width: 0;">
                                                             <div style="font-family: monospace; font-size: 11px; color: <?= $banInfo ? '#f87171' : '#38bdf8' ?>; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;" title="<?= htmlspecialchars($devHwid) ?>">
                                                                 <i class="fa-solid fa-mobile-screen-button"></i> <?= htmlspecialchars($devHwid) ?>
                                                                 <?php if ($banInfo): ?>
@@ -1506,29 +1508,39 @@ foreach ($allKeys as $k) {
                                             </div>
                                         <?php endif; ?>
                                     </td>
-                                    <td style="font-size: 11.5px; color: var(--text-muted);"><?= htmlspecialchars($k['created_at'] ?? 'N/A') ?></td>
-                                    <td style="white-space: nowrap;">
-                                        <?php $isKeyRevoked = in_array(strtolower((string)($k['status'] ?? 'active')), ['revoked', 'banned', 'disabled'], true); ?>
-                                        <form method="POST" style="display:inline-block; margin-right: 4px;">
-                                            <?= csrfField() ?>
-                                            <input type="hidden" name="action" value="toggle_key_status">
-                                            <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
-                                            <button type="submit" class="btn btn-sm <?= $isKeyRevoked ? 'btn-primary' : 'btn-danger' ?>" title="<?= $isKeyRevoked ? 'Mở khóa Key' : 'Khóa/Thu hồi Key' ?>">
-                                                <i class="fa-solid <?= $isKeyRevoked ? 'fa-unlock' : 'fa-ban' ?>"></i>
-                                            </button>
-                                        </form>
-                                        <form method="POST" style="display:inline-block; margin-right: 4px;" onsubmit="return confirm('Reset mã key <?= htmlspecialchars($k['key']) ?>? Toàn bộ thiết bị đã liên kết sẽ bị xóa và thời hạn sẽ được làm mới.');">
-                                            <?= csrfField() ?>
-                                            <input type="hidden" name="action" value="reset_key">
-                                            <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
-                                            <button type="submit" class="btn btn-warning btn-sm" title="Reset Key (xóa máy & làm mới)"><i class="fa-solid fa-arrows-rotate"></i> Reset</button>
-                                        </form>
-                                        <form method="POST" style="display:inline-block;" onsubmit="return confirm('Xóa vĩnh viễn key này?');">
-                                            <?= csrfField() ?>
-                                            <input type="hidden" name="action" value="delete_key">
-                                            <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
-                                            <button type="submit" class="btn btn-danger btn-sm" title="Xóa key"><i class="fa-solid fa-trash"></i></button>
-                                        </form>
+                                    <td style="font-size: 11px; color: var(--text-muted); white-space: nowrap;">
+                                        <?php $createdTs = !empty($k['created_at']) ? strtotime((string)$k['created_at']) : false; ?>
+                                        <?php if ($createdTs !== false): ?>
+                                            <div><?= date('d/m/Y', $createdTs) ?></div>
+                                            <div style="font-size: 10.5px; color: #64748b;"><?= date('H:i:s', $createdTs) ?></div>
+                                        <?php else: ?>
+                                            <?= htmlspecialchars($k['created_at'] ?? 'N/A') ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td style="white-space: nowrap; text-align: right;">
+                                        <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
+                                            <?php $isKeyRevoked = in_array(strtolower((string)($k['status'] ?? 'active')), ['revoked', 'banned', 'disabled'], true); ?>
+                                            <form method="POST" style="margin: 0;">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="toggle_key_status">
+                                                <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
+                                                <button type="submit" class="btn btn-sm <?= $isKeyRevoked ? 'btn-primary' : 'btn-danger' ?>" style="padding: 5px 8px;" title="<?= $isKeyRevoked ? 'Mở khóa Key' : 'Khóa/Thu hồi Key' ?>">
+                                                    <i class="fa-solid <?= $isKeyRevoked ? 'fa-unlock' : 'fa-ban' ?>"></i>
+                                                </button>
+                                            </form>
+                                            <form method="POST" style="margin: 0;" onsubmit="return confirm('Reset mã key <?= htmlspecialchars($k['key']) ?>? Toàn bộ thiết bị đã liên kết sẽ bị xóa và thời hạn sẽ được làm mới.');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="reset_key">
+                                                <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
+                                                <button type="submit" class="btn btn-warning btn-sm" style="padding: 5px 8px;" title="Reset Key (xóa máy & làm mới)"><i class="fa-solid fa-arrows-rotate"></i> Reset</button>
+                                            </form>
+                                            <form method="POST" style="margin: 0;" onsubmit="return confirm('Xóa vĩnh viễn key này?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="delete_key">
+                                                <input type="hidden" name="key" value="<?= htmlspecialchars($k['key']) ?>">
+                                                <button type="submit" class="btn btn-danger btn-sm" style="padding: 5px 8px;" title="Xóa key"><i class="fa-solid fa-trash"></i></button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; endif; ?>
