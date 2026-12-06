@@ -125,6 +125,25 @@ enum BundledPatchCatalog {
         ("805CE88A-0A16-4130-9052-95CEBC80C604", .ffth, .esp, "ĐỊNH VỊ QUẦN ÁO"),
         ("E3706C17-A1BB-4DB8-B99E-C957D0D28FED", .ffth, .esp, "ANTENA ESP"),
 
+        // FFTH — MODSKIN (17 gói đồng bộ từ FFVN sang com.dts.freefireth)
+        ("A5B34009-6310-5F9F-AD11-A20080A696D6", .ffth, .modskin, "MODSKIN FFTH (1)"),
+        ("DA7FA2A9-304C-508B-83EF-596D975CC8AD", .ffth, .modskin, "MODSKIN FFTH (2)"),
+        ("86BED71E-DB60-53D6-9163-FA228462B012", .ffth, .modskin, "MODSKIN FFTH (3)"),
+        ("979569B5-9D53-52A5-B799-0AD1EC655E6E", .ffth, .modskin, "MODSKIN FFTH (4)"),
+        ("56402E41-F5E6-5D0E-93F3-482C92B0F09A", .ffth, .modskin, "MODSKIN FFTH (5)"),
+        ("A567A777-8947-5505-B32A-3A62D006C277", .ffth, .modskin, "MODSKIN ALOK (8)"),
+        ("85028239-783D-5624-A7C6-60AFF48EFAC9", .ffth, .modskin, "MODSKIN ALOK (9)"),
+        ("3376BE4C-BADB-5C18-BC9F-1E01B94D26BA", .ffth, .modskin, "MODSKIN ALOK (10)"),
+        ("CF970984-EE3C-5119-9527-133D567A8BAF", .ffth, .modskin, "MODSKIN ALOK (11)"),
+        ("3C67567C-4400-5E6C-AEA4-C1F37DDE4832", .ffth, .modskin, "MODSKIN ALOK (12)"),
+        ("838AC786-8C8A-5A8B-A005-95E07A3D7358", .ffth, .modskin, "MODSKIN ALOK (13)"),
+        ("8CCE69A9-D0F5-5466-B636-42B45A5F95F9", .ffth, .modskin, "MODSKIN ALOK (14)"),
+        ("8CD38A73-90D3-556B-B718-DE3FDBBA5549", .ffth, .modskin, "MODSKIN ALOK (15)"),
+        ("E2B84EB0-7C05-58FF-82C6-B0E449F6E332", .ffth, .modskin, "MODSKIN ALOK (16)"),
+        ("90815D96-35A7-5059-9938-0679D6903A2B", .ffth, .modskin, "MODSKIN ALOK (17)"),
+        ("D192B421-1A3B-5E5E-8140-699C468865D8", .ffth, .modskin, "MODSKIN ALOK (18)"),
+        ("66903CD6-0C51-5929-89F6-10444822DFFD", .ffth, .modskin, "MODSKIN ALOK (19)"),
+
         // FFMAX — AIM (8 gói từ filegocffm, không có AIM BODY)
         ("D60DFF28-7810-4B39-9B16-5AC40E81CD33", .ffmax, .aim, "CÂN CHECK R8 ANTENA"),
         ("BF8471CF-4095-486E-9E40-E5640272EE1D", .ffmax, .aim, "CÂN CHECK R8"),
@@ -139,7 +158,23 @@ enum BundledPatchCatalog {
         ("9EA99337-AF8C-4019-9AF8-79E21E315035", .ffmax, .esp, "ĐỊNH VỊ SÚNG KEO"),
         ("A9E27032-CF08-42E7-8DDC-6641798303A7", .ffmax, .esp, "CHAMS NHÂN VẬT"),
         ("9E9420B4-8CE1-4E96-9EE9-98671FD598A8", .ffmax, .esp, "ĐỊNH VỊ QUẦN ÁO"),
-        ("BC8CA3DE-E85F-4C34-8CC1-44CA0048ACC1", .ffmax, .esp, "ANTENA ESP")
+        ("BC8CA3DE-E85F-4C34-8CC1-44CA0048ACC1", .ffmax, .esp, "ANTENA ESP"),
+
+        // FFMAX — MODSKIN (14 gói từ filegocffm)
+        ("012A8D63-7479-4E40-ACEC-4F5F5BFE173E", .ffmax, .modskin, "MODSKIN ALOK"),
+        ("D71C774E-B130-4CEA-93B6-1F0DCAD584AA", .ffmax, .modskin, "MODSKIN ALOK (1)"),
+        ("736435DF-F4C2-4C8B-97F1-58D5CE2AC44D", .ffmax, .modskin, "MODSKIN ALOK (2)"),
+        ("6F0F72A8-6260-4167-BC61-EC62FDD0D382", .ffmax, .modskin, "MODSKIN ALOK (3)"),
+        ("378A55D6-EBBD-442D-85E4-86A7F4EE42DE", .ffmax, .modskin, "MODSKIN ALOK (4)"),
+        ("8BD92B67-3BB2-4679-AF13-817EAC0E6B7F", .ffmax, .modskin, "MODSKIN ALOK (5)"),
+        ("E606A251-2AA3-41E3-91AD-8D74396937FD", .ffmax, .modskin, "MODSKIN ALOK (6)"),
+        ("423F0CE8-ACC5-4411-A96D-C0DFED98BD2A", .ffmax, .modskin, "MODSKIN ALOK (7)"),
+        ("0F551E77-390C-4CCD-909C-76FC85ED5F72", .ffmax, .modskin, "MODSKIN ALOK (8)"),
+        ("1F403FAE-CF00-4D39-B498-CA99484C0398", .ffmax, .modskin, "MODSKIN ALOK (9)"),
+        ("A83CCEBA-13C1-45BF-A942-E7758AC59365", .ffmax, .modskin, "MODSKIN ALOK (10)"),
+        ("2CE64FD8-DF93-488D-B3ED-FF36764FEF56", .ffmax, .modskin, "MODSKIN ALOK (11)"),
+        ("703D0F11-7DEC-403D-9448-E8D436A53443", .ffmax, .modskin, "MODSKIN ALOK (12)"),
+        ("C8293857-33B6-4E70-B5E8-98336213B185", .ffmax, .modskin, "MODSKIN ALOK (13)")
     ]
 
     static let retiredBundledIDs: Set<UUID> = {
