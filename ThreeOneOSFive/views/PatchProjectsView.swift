@@ -20,6 +20,7 @@ struct PatchProjectsView: View {
     @EnvironmentObject private var draftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var store: PatchProjectStore
     @EnvironmentObject private var keyAuthManager: KeyAuthManager
+    @Namespace private var gameCategoryNamespace
     @Namespace private var categoryNamespace
     @State private var showCreate = false
     @State private var showImporter = false
@@ -30,6 +31,7 @@ struct PatchProjectsView: View {
     @State private var isImportingWallpapers = false
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
+    @State private var selectedGameCategory: PatchGameCategory = .ffvn
     @State private var selectedCategory: PatchLibraryCategory = .aim
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
@@ -41,12 +43,32 @@ struct PatchProjectsView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    private var gameProjectItems: [PatchLibraryItem] {
+        allProjectItems.filter { $0.gameCategory == selectedGameCategory }
+    }
+
     private func projectItems(for category: PatchLibraryCategory) -> [PatchLibraryItem] {
-        allProjectItems.filter { $0.category == category }
+        gameProjectItems.filter { $0.category == category }
     }
 
     private var uncategorizedProjectItems: [PatchLibraryItem] {
-        allProjectItems.filter { $0.category == nil }
+        gameProjectItems.filter { $0.category == nil }
+    }
+
+    private var visibleFeatureCategories: [PatchLibraryCategory] {
+        PatchLibraryCategory.allCases.filter { category in
+            if category == .modskin {
+                return selectedGameCategory == .ffvn || !projectItems(for: .modskin).isEmpty
+            }
+            return true
+        }
+    }
+
+    private var activeGameHeaderCount: Int {
+        let loaded = gameProjectItems.count
+        let catalog = BundledPatchCatalog.bundledCount(for: selectedGameCategory)
+        let baseCount = store.isLoadingGameCategory(selectedGameCategory) ? max(loaded, catalog) : loaded
+        return baseCount + wallpaperPackages.count
     }
 
     private var allWallpaperPackages: [WallpaperStagedPackage] { wallpaperPackages }
@@ -84,7 +106,7 @@ struct PatchProjectsView: View {
                             .foregroundStyle(AppTheme.subduedText)
                     }
                     Spacer(minLength: 4)
-                    Text(String(format: "%02d", store.items.count + wallpaperPackages.count))
+                    Text(String(format: "%02d", activeGameHeaderCount))
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(AppTheme.accent)
                         .padding(.horizontal, 10)
@@ -96,19 +118,22 @@ struct PatchProjectsView: View {
                 .padding(.top, 15)
                 .padding(.bottom, 9)
 
-                if !allProjectItems.isEmpty {
+                gameCategoryFilterBar
+
+                if !gameProjectItems.isEmpty {
                     categoryFilterBar
                         .padding(.bottom, 6)
                 }
 
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 20) {
-                        if !hasLocalContent && (store.isBusy || isImportingWallpapers) {
+                        if (!hasLocalContent && (store.isBusy || isImportingWallpapers))
+                            || (gameProjectItems.isEmpty && store.isLoadingGameCategory(selectedGameCategory)) {
                             loadingState
-                        } else if !hasLocalContent {
+                        } else if gameProjectItems.isEmpty && allWallpaperPackages.isEmpty {
                             emptyState
                         } else {
-                            if !allProjectItems.isEmpty {
+                            if !gameProjectItems.isEmpty {
                                 let sectionItems = projectItems(for: selectedCategory)
                                 VStack(alignment: .leading, spacing: 12) {
                                     categorySectionHeader(
@@ -122,7 +147,7 @@ struct PatchProjectsView: View {
                                         }
                                     }
                                 }
-                                .id(selectedCategory)
+                                .id("\(selectedGameCategory.id)-\(selectedCategory.id)")
                                 .transition(
                                     reduceMotion
                                         ? .opacity
@@ -625,9 +650,95 @@ struct PatchProjectsView: View {
         return language.text("wallpaper.error.unknown")
     }
 
+    private var gameCategoryFilterBar: some View {
+        HStack(spacing: 6) {
+            ForEach(PatchGameCategory.allCases) { gameCategory in
+                let loadedCount = allProjectItems.filter { $0.gameCategory == gameCategory }.count
+                let displayCount = max(loadedCount, BundledPatchCatalog.bundledCount(for: gameCategory))
+                gameCategoryChip(
+                    category: gameCategory,
+                    count: displayCount,
+                    isLoading: store.isLoadingGameCategory(gameCategory),
+                    isSelected: selectedGameCategory == gameCategory
+                ) {
+                    selectGameCategory(gameCategory)
+                }
+            }
+        }
+        .padding(5)
+        .background(AppTheme.consoleBackground.opacity(0.92), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .strokeBorder(AppTheme.hairline, lineWidth: 1)
+        }
+        .padding(.horizontal, AppTheme.pageInset)
+        .padding(.bottom, 4)
+    }
+
+    private func gameCategoryChip(
+        category: PatchGameCategory,
+        count: Int,
+        isLoading: Bool,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    if isLoading {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(isSelected ? AppTheme.pageBackground : AppTheme.success)
+                    } else {
+                        Image(systemName: category.systemImage)
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    Text(category.title)
+                        .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Text(language.text("projects.pack_count_chip", Int64(count)))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .opacity(isSelected ? 0.82 : 0.68)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.success)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(AppTheme.success)
+                        .matchedGeometryEffect(id: "patch-game-category-pill", in: gameCategoryNamespace)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(AppPressableStyle())
+    }
+
+    private func selectGameCategory(_ gameCategory: PatchGameCategory) {
+        if selectedGameCategory != gameCategory {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
+                selectedGameCategory = gameCategory
+                if gameCategory != .ffvn && selectedCategory == .modskin {
+                    let hasCustomModskin = allProjectItems.contains {
+                        $0.gameCategory == gameCategory && $0.category == .modskin
+                    }
+                    if !hasCustomModskin {
+                        selectedCategory = .aim
+                    }
+                }
+            }
+        }
+        store.loadBundledCategory(gameCategory)
+    }
+
     private var categoryFilterBar: some View {
         HStack(spacing: 6) {
-            ForEach(PatchLibraryCategory.allCases) { category in
+            ForEach(visibleFeatureCategories) { category in
                 let chipCount = projectItems(for: category).count
                 categoryChip(
                     category: category,

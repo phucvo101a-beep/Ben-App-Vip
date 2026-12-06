@@ -1,5 +1,45 @@
 import Foundation
 
+enum PatchGameCategory: String, CaseIterable, Identifiable, Hashable {
+    case ffvn
+    case ffth
+    case ffmax
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .ffvn: return "FFVN"
+        case .ffth: return "FFTH"
+        case .ffmax: return "FFMAX"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .ffvn: return "gamecontroller.fill"
+        case .ffth: return "globe.asia.australia.fill"
+        case .ffmax: return "bolt.shield.fill"
+        }
+    }
+
+    var targetBundleID: String {
+        switch self {
+        case .ffvn: return "com.garena.ffvn"
+        case .ffth: return "com.dts.freefireth"
+        case .ffmax: return "com.dts.freefiremax"
+        }
+    }
+
+    var bundledSubdirectory: String {
+        switch self {
+        case .ffvn: return "BundledPatches"
+        case .ffth: return "BundledPatches/FFTH"
+        case .ffmax: return "BundledPatches/FFMAX"
+        }
+    }
+}
+
 enum PatchLibraryCategory: String, CaseIterable, Identifiable {
     case aim
     case esp
@@ -26,58 +66,137 @@ enum PatchLibraryCategory: String, CaseIterable, Identifiable {
 
 enum BundledPatchCatalog {
     struct Entry {
+        let gameCategory: PatchGameCategory
         let category: PatchLibraryCategory
         let displayName: String
         let order: Int
     }
 
+    private static let specs: [(String, PatchGameCategory, PatchLibraryCategory, String)] = [
+        // FFVN — AIM (9 gói, bao gồm AIM BODY)
+        ("C62B1B3D-5B63-470C-BEA4-4BD9C77F39C6", .ffvn, .aim, "CÂN CHECK R8 ANTENA"),
+        ("96A023B2-24D8-4933-B143-87BBC0E3B42C", .ffvn, .aim, "CÂN CHECK R8"),
+        ("4839D542-1456-40D7-92FA-E6806266B49B", .ffvn, .aim, "AIM HEAD ANTENA"),
+        ("BF164A61-4897-4459-B7B7-4FC3F1182539", .ffvn, .aim, "AIM HEAD"),
+        ("233DAE36-3734-4E2B-8C66-C491B540B4B5", .ffvn, .aim, "AIM DRAG 85% ANTENA"),
+        ("5A53E415-D850-4722-ADF3-1FAE7E73F9AB", .ffvn, .aim, "AIM NECK ANTENA"),
+        ("C0CA95DF-CD18-4F4A-A3CD-56DA11324716", .ffvn, .aim, "AIM NECK"),
+        ("DFC0AF84-76EF-49AF-9945-E8307FAE5C2B", .ffvn, .aim, "AIM DRAG"),
+        ("F88B1A0A-E999-423E-88C3-220DF07F6F99", .ffvn, .aim, "AIM BODY"),
+
+        // FFVN — ESP (4 gói)
+        ("855F300E-A213-45B6-8A14-D1EFA8D0F7AE", .ffvn, .esp, "ĐỊNH VỊ SÚNG KEO"),
+        ("B8192D12-7013-4420-8073-794D00FB4200", .ffvn, .esp, "CHAMS NHÂN VẬT"),
+        ("D23D6C3D-100A-4620-A2FF-0E340A4D2739", .ffvn, .esp, "ĐỊNH VỊ QUẦN ÁO"),
+        ("16A78656-EE0A-41F9-B0FA-5F9F44973BBE", .ffvn, .esp, "ANTENA ESP"),
+
+        // FFVN — MODSKIN (17 gói)
+        ("7EEDB6F5-3FE1-458C-B3A1-E39D72815AAA", .ffvn, .modskin, "MODSKIN FFVN (1)"),
+        ("4070AFA4-A4D2-4758-A7E6-6818FDCD0397", .ffvn, .modskin, "MODSKIN FFVN (2)"),
+        ("20FF58CB-D69C-4714-AAC9-23AC249D5A30", .ffvn, .modskin, "MODSKIN FFVN (3)"),
+        ("7E0CDA42-4019-4958-A15C-24DCE1751464", .ffvn, .modskin, "MODSKIN FFVN (4)"),
+        ("83E9E9A7-67AC-4D87-823D-3778D897551E", .ffvn, .modskin, "MODSKIN FFVN (5)"),
+        ("0A71E198-1556-44DE-8BAD-BA75E8BCEE26", .ffvn, .modskin, "MODSKIN ALOK (8)"),
+        ("2C3DD07B-C506-41C5-9F61-7FEB5C7ECE0F", .ffvn, .modskin, "MODSKIN ALOK (9)"),
+        ("7E064670-4867-4633-984C-BDFA2ECB0638", .ffvn, .modskin, "MODSKIN ALOK (10)"),
+        ("F3D16303-DBF6-4C45-8CA2-8FCEB25C5F2E", .ffvn, .modskin, "MODSKIN ALOK (11)"),
+        ("EA4C94C3-5138-43B9-BC0C-1224E51932AB", .ffvn, .modskin, "MODSKIN ALOK (12)"),
+        ("D56CDD0E-4977-4A76-9123-9BF615D6FF00", .ffvn, .modskin, "MODSKIN ALOK (13)"),
+        ("DE2D6B30-FF31-408C-A4ED-8291292880D1", .ffvn, .modskin, "MODSKIN ALOK (14)"),
+        ("925050B3-F553-4FF4-B873-14714C818F23", .ffvn, .modskin, "MODSKIN ALOK (15)"),
+        ("C406BBD2-CCE4-41A7-BECA-B30E2D2FF4EF", .ffvn, .modskin, "MODSKIN ALOK (16)"),
+        ("91809AB9-2E8D-410C-877F-97F4CCC45CA4", .ffvn, .modskin, "MODSKIN ALOK (17)"),
+        ("904F273C-EE41-4D64-9DE8-1529C169C793", .ffvn, .modskin, "MODSKIN ALOK (18)"),
+        ("C9B1F6A4-8CF3-4953-BE76-417B3B67F14C", .ffvn, .modskin, "MODSKIN ALOK (19)"),
+
+        // FFTH — AIM (8 gói, không có AIM BODY)
+        ("212204A3-9A78-43FD-87A3-93BC33D55F96", .ffth, .aim, "CÂN CHECK R8 ANTENA"),
+        ("2A07BC72-FE72-4F1B-B283-B03317AB4904", .ffth, .aim, "CÂN CHECK R8"),
+        ("122B35E9-CC33-493E-84ED-952CD5827604", .ffth, .aim, "AIM HEAD ANTENA"),
+        ("FB26E750-A76E-49DC-9E3C-8E17818F5A2B", .ffth, .aim, "AIM HEAD"),
+        ("0EC675D9-D87A-403C-9BBB-5473E8596CB9", .ffth, .aim, "AIM DRAG 85% ANTENA"),
+        ("E8D0BCA9-7A53-44E6-8772-FB1BFE3DF1D1", .ffth, .aim, "AIM NECK ANTENA"),
+        ("54333D1B-BEB7-4E29-96E5-B2FE32092737", .ffth, .aim, "AIM NECK"),
+        ("744D15AD-DEB7-45D1-996F-E657A513D117", .ffth, .aim, "AIM DRAG"),
+
+        // FFTH — ESP (4 gói)
+        ("94E62592-83E7-4F75-BAB6-CD02E2B3147A", .ffth, .esp, "ĐỊNH VỊ SÚNG KEO"),
+        ("0CFA6903-CF34-4FD6-B7D4-CDE12291C5D4", .ffth, .esp, "CHAMS NHÂN VẬT"),
+        ("805CE88A-0A16-4130-9052-95CEBC80C604", .ffth, .esp, "ĐỊNH VỊ QUẦN ÁO"),
+        ("E3706C17-A1BB-4DB8-B99E-C957D0D28FED", .ffth, .esp, "ANTENA ESP"),
+
+        // FFMAX — AIM (8 gói, không có AIM BODY)
+        ("213B10A8-8F0C-4BAB-8614-47181E823144", .ffmax, .aim, "CÂN CHECK R8 ANTENA"),
+        ("A2BDF180-601A-4BAF-99F7-1353C3C98EC9", .ffmax, .aim, "CÂN CHECK R8"),
+        ("BB5F8386-E13D-40C9-B193-0BE7F207A01C", .ffmax, .aim, "AIM HEAD ANTENA"),
+        ("D67D1053-FC45-4D6E-BE7E-807CED58942F", .ffmax, .aim, "AIM HEAD"),
+        ("B64D788F-8138-4044-85C3-720A1298C3A0", .ffmax, .aim, "AIM DRAG 85% ANTENA"),
+        ("5B3136F1-C30B-4791-A033-0D22081BFA36", .ffmax, .aim, "AIM NECK ANTENA"),
+        ("DBB4B35B-84A4-46B9-8C51-B530A3B5A66C", .ffmax, .aim, "AIM NECK"),
+        ("36428EBB-1C3F-4E67-9703-16C9A63DEDC7", .ffmax, .aim, "AIM DRAG"),
+
+        // FFMAX — ESP (4 gói)
+        ("95981D93-AB60-4790-B822-46DBF3CD1060", .ffmax, .esp, "ĐỊNH VỊ SÚNG KEO"),
+        ("1348CA81-A252-4D53-92CB-D7807B0AF4A0", .ffmax, .esp, "CHAMS NHÂN VẬT"),
+        ("A88DFEF4-BC11-48BF-963C-1971A788C520", .ffmax, .esp, "ĐỊNH VỊ QUẦN ÁO"),
+        ("01D4D010-F82C-40E4-A8CA-ADBAB3CB9E0B", .ffmax, .esp, "ANTENA ESP")
+    ]
+
     private static let entriesByID: [UUID: Entry] = {
-        let specs: [(String, PatchLibraryCategory, String)] = [
-            // AIM
-            ("C62B1B3D-5B63-470C-BEA4-4BD9C77F39C6", .aim, "CÂN CHECK R8 ANTENA"),
-            ("96A023B2-24D8-4933-B143-87BBC0E3B42C", .aim, "CÂN CHECK R8"),
-            ("BF164A61-4897-4459-B7B7-4FC3F1182539", .aim, "AIM HEAD"),
-            ("233DAE36-3734-4E2B-8C66-C491B540B4B5", .aim, "AIM DRAG 85% ANTENA"),
-            ("5A53E415-D850-4722-ADF3-1FAE7E73F9AB", .aim, "AIM NECK ANTENA"),
-            ("C0CA95DF-CD18-4F4A-A3CD-56DA11324716", .aim, "AIM NECK"),
-            ("DFC0AF84-76EF-49AF-9945-E8307FAE5C2B", .aim, "AIM DRAG"),
-            ("F88B1A0A-E999-423E-88C3-220DF07F6F99", .aim, "AIM BODY"),
-
-            // ESP
-            ("855F300E-A213-45B6-8A14-D1EFA8D0F7AE", .esp, "ĐỊNH VỊ SÚNG KEO"),
-            ("B8192D12-7013-4420-8073-794D00FB4200", .esp, "CHAMS NHÂN VẬT"),
-            ("16A78656-EE0A-41F9-B0FA-5F9F44973BBE", .esp, "ANTENA ESP"),
-
-            // MODSKIN
-            ("7EEDB6F5-3FE1-458C-B3A1-E39D72815AAA", .modskin, "MODSKIN FFVN (1)"),
-            ("4070AFA4-A4D2-4758-A7E6-6818FDCD0397", .modskin, "MODSKIN FFVN (2)"),
-            ("20FF58CB-D69C-4714-AAC9-23AC249D5A30", .modskin, "MODSKIN FFVN (3)"),
-            ("7E0CDA42-4019-4958-A15C-24DCE1751464", .modskin, "MODSKIN FFVN (4)"),
-            ("83E9E9A7-67AC-4D87-823D-3778D897551E", .modskin, "MODSKIN FFVN (5)"),
-            ("0A71E198-1556-44DE-8BAD-BA75E8BCEE26", .modskin, "MODSKIN ALOK (8)"),
-            ("2C3DD07B-C506-41C5-9F61-7FEB5C7ECE0F", .modskin, "MODSKIN ALOK (9)"),
-            ("7E064670-4867-4633-984C-BDFA2ECB0638", .modskin, "MODSKIN ALOK (10)"),
-            ("F3D16303-DBF6-4C45-8CA2-8FCEB25C5F2E", .modskin, "MODSKIN ALOK (11)"),
-            ("EA4C94C3-5138-43B9-BC0C-1224E51932AB", .modskin, "MODSKIN ALOK (12)"),
-            ("D56CDD0E-4977-4A76-9123-9BF615D6FF00", .modskin, "MODSKIN ALOK (13)"),
-            ("DE2D6B30-FF31-408C-A4ED-8291292880D1", .modskin, "MODSKIN ALOK (14)"),
-            ("925050B3-F553-4FF4-B873-14714C818F23", .modskin, "MODSKIN ALOK (15)"),
-            ("C406BBD2-CCE4-41A7-BECA-B30E2D2FF4EF", .modskin, "MODSKIN ALOK (16)"),
-            ("91809AB9-2E8D-410C-877F-97F4CCC45CA4", .modskin, "MODSKIN ALOK (17)"),
-            ("904F273C-EE41-4D64-9DE8-1529C169C793", .modskin, "MODSKIN ALOK (18)"),
-            ("C9B1F6A4-8CF3-4953-BE76-417B3B67F14C", .modskin, "MODSKIN ALOK (19)")
-        ]
         var result: [UUID: Entry] = [:]
         for (index, spec) in specs.enumerated() {
             if let uuid = UUID(uuidString: spec.0) {
-                result[uuid] = Entry(category: spec.1, displayName: spec.2, order: index)
+                result[uuid] = Entry(
+                    gameCategory: spec.1,
+                    category: spec.2,
+                    displayName: spec.3,
+                    order: index
+                )
             }
         }
         return result
     }()
 
+    private static let bundledCounts: [PatchGameCategory: Int] = {
+        var counts: [PatchGameCategory: Int] = [:]
+        for spec in specs {
+            counts[spec.1, default: 0] += 1
+        }
+        return counts
+    }()
+
+    static func bundledCount(for gameCategory: PatchGameCategory) -> Int {
+        bundledCounts[gameCategory] ?? 0
+    }
+
     static func entry(for packageID: UUID) -> Entry? {
         entriesByID[packageID]
+    }
+
+    static func gameCategory(for item: PatchLibraryItem) -> PatchGameCategory {
+        if let entry = entriesByID[item.id] {
+            return entry.gameCategory
+        }
+        if let bundleIDs = item.project?.allBundleIdentifiers {
+            if bundleIDs.contains("com.dts.freefireth") {
+                return .ffth
+            }
+            if bundleIDs.contains("com.dts.freefiremax") {
+                return .ffmax
+            }
+            if bundleIDs.contains("com.garena.ffvn") {
+                return .ffvn
+            }
+        }
+        let haystack = (item.packageURL.deletingPathExtension().lastPathComponent + " " + (item.project?.name ?? ""))
+            .lowercased()
+        if haystack.contains("ff_thuong") || haystack.contains("ff thường") || haystack.contains("ffth") {
+            return .ffth
+        }
+        if haystack.contains("ff_max") || haystack.contains("ff max") || haystack.contains("ffmax") {
+            return .ffmax
+        }
+        return .ffvn
     }
 
     static func category(for item: PatchLibraryItem) -> PatchLibraryCategory? {
@@ -92,7 +211,7 @@ enum BundledPatchCatalog {
         if haystack.contains("aim") || haystack.contains("can_check") || haystack.contains("cân check") {
             return .aim
         }
-        if haystack.contains("dinhvi") || haystack.contains("chams") || haystack.contains("antena") || haystack.contains("esp") {
+        if haystack.contains("dinhvi") || haystack.contains("định vị") || haystack.contains("chams") || haystack.contains("antena") || haystack.contains("esp") {
             return .esp
         }
         return nil
@@ -111,6 +230,9 @@ struct PatchLibraryItem: Identifiable {
     var isLocked: Bool { project == nil }
     var isWorkspaceSchema: Bool {
         PatchPackageCodec.isWorkspaceSchemaVersion(summary.schemaVersion)
+    }
+    var gameCategory: PatchGameCategory {
+        BundledPatchCatalog.gameCategory(for: self)
     }
     var category: PatchLibraryCategory? {
         BundledPatchCatalog.category(for: self)
@@ -164,7 +286,7 @@ enum PatchProjectLibrary {
 
     private static let cacheLock = NSLock()
     private static var cachedPackagesByPath: [String: CachedPackageEntry] = [:]
-    private static var hasSeededInSession = false
+    private static var seededGameCategoriesInSession = Set<PatchGameCategory>()
 
     static func packageRootURL(fileManager: FileManager = .default) throws -> URL {
         let base = try fileManager.url(
@@ -185,8 +307,11 @@ enum PatchProjectLibrary {
         return root
     }
 
-    static func load(fileManager: FileManager = .default) -> [PatchLibraryItem] {
-        seedBundledPackagesIfNeeded(fileManager: fileManager)
+    static func load(
+        seeding gameCategory: PatchGameCategory = .ffvn,
+        fileManager: FileManager = .default
+    ) -> [PatchLibraryItem] {
+        seedBundledPackagesIfNeeded(for: gameCategory, fileManager: fileManager)
         guard let root = try? packageRootURL(fileManager: fileManager),
               let urls = try? fileManager.contentsOfDirectory(
                 at: root,
@@ -506,20 +631,34 @@ enum PatchProjectLibrary {
         return project
     }
 
-    /// Copies any `.3105` packages bundled inside the app into `PatchProjects` once per filename.
-    static func seedBundledPackagesIfNeeded(fileManager: FileManager = .default) {
+    /// Copies `.3105` packages for the requested game category into `PatchProjects` once per filename.
+    static func seedBundledPackagesIfNeeded(
+        for gameCategory: PatchGameCategory = .ffvn,
+        fileManager: FileManager = .default
+    ) {
         if fileManager === FileManager.default {
             cacheLock.lock()
-            let alreadySeeded = hasSeededInSession
+            let alreadySeeded = seededGameCategoriesInSession.contains(gameCategory)
             cacheLock.unlock()
             if alreadySeeded { return }
         }
 
-        let bundledURLs = (
-            Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: bundledPatchesSubdirectory) ?? []
-        ) + (
-            Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: nil) ?? []
-        )
+        let bundledURLs: [URL]
+        switch gameCategory {
+        case .ffvn:
+            bundledURLs = (
+                Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: bundledPatchesSubdirectory) ?? []
+            ) + (
+                Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: "BundledPatches/FFVN") ?? []
+            ) + (
+                Bundle.main.urls(forResourcesWithExtension: "3105", subdirectory: nil) ?? []
+            )
+        case .ffth, .ffmax:
+            bundledURLs = Bundle.main.urls(
+                forResourcesWithExtension: "3105",
+                subdirectory: gameCategory.bundledSubdirectory
+            ) ?? []
+        }
         guard !bundledURLs.isEmpty,
               let root = try? packageRootURL(fileManager: fileManager),
               let seededRoot = try? bundledSeededRootURL(fileManager: fileManager) else {
@@ -540,7 +679,7 @@ enum PatchProjectLibrary {
         guard !pendingURLs.isEmpty else {
             if fileManager === FileManager.default {
                 cacheLock.lock()
-                hasSeededInSession = true
+                seededGameCategoriesInSession.insert(gameCategory)
                 cacheLock.unlock()
             }
             return
@@ -583,7 +722,7 @@ enum PatchProjectLibrary {
 
         if fileManager === FileManager.default {
             cacheLock.lock()
-            hasSeededInSession = true
+            seededGameCategoriesInSession.insert(gameCategory)
             cacheLock.unlock()
         }
     }

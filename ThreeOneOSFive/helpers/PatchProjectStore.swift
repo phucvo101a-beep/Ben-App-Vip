@@ -64,6 +64,8 @@ final class PatchProjectStore: ObservableObject {
     @Published private(set) var activeProjectIDs: Set<UUID> = []
     @Published private(set) var togglingProjectIDs: Set<UUID> = []
     @Published private(set) var applyingOriginalFileIDs: Set<String> = []
+    @Published private(set) var loadingGameCategories: Set<PatchGameCategory> = []
+    @Published private(set) var loadedGameCategories: Set<PatchGameCategory> = []
     @Published private(set) var isBusy = false
     @Published var passwordRequest: PatchPasswordRequest?
     @Published var pendingForceRestore: PendingForceRestore?
@@ -85,7 +87,7 @@ final class PatchProjectStore: ObservableObject {
         reloadGeneration += 1
         let generation = reloadGeneration
         Task.detached(priority: .userInitiated) { [weak self] in
-            let loadedItems = PatchProjectLibrary.load()
+            let loadedItems = PatchProjectLibrary.load(seeding: .ffvn)
             let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
             await self?.finishInitialLoad(loadedItems, activeIDs: activeIDs, generation: generation)
         }
@@ -94,10 +96,38 @@ final class PatchProjectStore: ObservableObject {
     func reload() {
         reloadGeneration += 1
         let generation = reloadGeneration
+        let seededCategories = loadedGameCategories.isEmpty ? [.ffvn] : Array(loadedGameCategories)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let loadedItems = PatchProjectLibrary.load()
+            var loadedItems: [PatchLibraryItem] = []
+            for category in seededCategories {
+                loadedItems = PatchProjectLibrary.load(seeding: category)
+            }
             let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
             await self?.applyReload(loadedItems, activeIDs: activeIDs, generation: generation)
+        }
+    }
+
+    func isLoadingGameCategory(_ category: PatchGameCategory) -> Bool {
+        loadingGameCategories.contains(category)
+    }
+
+    func loadBundledCategory(_ category: PatchGameCategory) {
+        guard !loadedGameCategories.contains(category),
+              !loadingGameCategories.contains(category) else {
+            return
+        }
+        loadingGameCategories.insert(category)
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let loadedItems = PatchProjectLibrary.load(seeding: category)
+            let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+            await self?.finishCategoryLoad(
+                category,
+                items: loadedItems,
+                activeIDs: activeIDs,
+                generation: generation
+            )
         }
     }
 
@@ -302,10 +332,24 @@ final class PatchProjectStore: ObservableObject {
         activeIDs: Set<UUID>,
         generation: Int
     ) {
+        loadedGameCategories.insert(.ffvn)
         guard generation == reloadGeneration else { return }
         items = loadedItems
         activeProjectIDs = activeIDs
         isBusy = false
+    }
+
+    private func finishCategoryLoad(
+        _ category: PatchGameCategory,
+        items loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
+        generation: Int
+    ) {
+        loadingGameCategories.remove(category)
+        loadedGameCategories.insert(category)
+        guard generation >= reloadGeneration || items.count <= loadedItems.count else { return }
+        items = loadedItems
+        activeProjectIDs = activeIDs
     }
 
     private func applyReload(
