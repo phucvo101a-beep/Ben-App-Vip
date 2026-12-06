@@ -214,7 +214,7 @@ SENSITIVE_LITERALS = [
     "@executable_path/Frameworks/libsec_core.dylib",
     "Frameworks/libsec_core.dylib",
     "libsec_core.dylib",
-    "com.phucvn.3105.license-vault",
+    "com.apple.mobile.MobileHouseArrest.license-vault",
     "active_license_key",
     "TAMPER_DETECTED",
     "DEVICE_BANNED",
@@ -251,6 +251,7 @@ def obfuscate_swift_security_files(root: Path) -> None:
         root / "ThreeOneOSFive/security/SecCoreBridge.swift",
         root / "ThreeOneOSFive/views/KeyGatekeeperView.swift",
         root / "ThreeOneOSFive/views/SettingsView.swift",
+        root / "ThreeOneOSFive/views/HomeDashboardView.swift",
         root / "ThreeOneOSFive/App.swift",
     ]
 

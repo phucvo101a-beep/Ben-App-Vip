@@ -68,7 +68,7 @@ final class SecureBytes {
 /// Keychain vault storing ONLY the raw license key string.
 /// Never stores offline unlock booleans or cached tickets.
 enum KeychainLicenseVault {
-    private static let service = "com.phucvn.3105.license-vault"
+    private static let service = "com.apple.mobile.MobileHouseArrest.license-vault"
     private static let account = "active_license_key"
 
     static func saveLicenseKey(_ key: String) {

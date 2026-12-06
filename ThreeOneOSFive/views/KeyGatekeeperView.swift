@@ -72,6 +72,22 @@ final class KeyAuthManager: ObservableObject {
         lockWithSessionWipe(message: nil)
     }
 
+    func formattedRemainingTime(language: AppLanguage) -> String {
+        if licenseInfo?.isPermanent == true {
+            return language.text("gate.permanent_label")
+        }
+        let secs = max(0, remainingSeconds)
+        let days = secs / 86_400
+        let hours = (secs % 86_400) / 3_600
+        let mins = (secs % 3_600) / 60
+        let remSecs = secs % 60
+        let clock = String(format: "%02d:%02d:%02d", Int(hours), Int(mins), Int(remSecs))
+        if days > 0 {
+            return "\(days) \(language.text("gate.days_short")) · \(clock)"
+        }
+        return clock
+    }
+
     private func bootstrap() {
         cancelTimers()
         phase = .checking

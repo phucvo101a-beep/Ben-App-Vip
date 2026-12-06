@@ -701,3 +701,7 @@
 "gate.license_expiry_label" = "Expires";
 "gate.permanent_label" = "Lifetime";
 "gate.logout_button" = "Lock & Sign Out Key";
+"gate.remaining_time_label" = "Remaining Time";
+"gate.devices_label" = "Devices";
+"gate.switch_key_short" = "Sign Out";
+"gate.days_short" = "d";

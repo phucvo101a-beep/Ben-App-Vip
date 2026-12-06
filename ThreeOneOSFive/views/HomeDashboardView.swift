@@ -4,6 +4,7 @@ struct HomeDashboardView: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var keyAuthManager: KeyAuthManager
     @State private var hasAppeared = true
     @State private var heroLightProgress: CGFloat = -1.15
     @State private var heroOrbitRotation: Double = -5
@@ -26,7 +27,8 @@ struct HomeDashboardView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     heading.appEntrance(isVisible: hasAppeared, delay: 0.00)
                     heroPanel.appEntrance(isVisible: hasAppeared, delay: 0.04)
-                    deviceOverview.appEntrance(isVisible: hasAppeared, delay: 0.09)
+                    licenseOverview.appEntrance(isVisible: hasAppeared, delay: 0.07)
+                    deviceOverview.appEntrance(isVisible: hasAppeared, delay: 0.10)
                     quickAccess.appEntrance(isVisible: hasAppeared, delay: 0.14)
                     maintenancePanel.appEntrance(isVisible: hasAppeared, delay: 0.19)
                     footer.appEntrance(isVisible: hasAppeared, delay: 0.24)
@@ -235,6 +237,109 @@ struct HomeDashboardView: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var licenseOverview: some View {
+        if let license = keyAuthManager.licenseInfo {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .fill(AppTheme.success.opacity(0.14))
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .strokeBorder(AppTheme.success.opacity(0.28), lineWidth: 1)
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(AppTheme.success)
+                    }
+                    .frame(width: 44, height: 44)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(language.text("gate.license_section"))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tracking(1.1)
+                            .foregroundStyle(AppTheme.subduedText)
+                        Text(license.keyMasked.isEmpty ? "—" : license.keyMasked)
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        keyAuthManager.logout()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(language.text("gate.switch_key_short"))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                        }
+                        .foregroundStyle(AppTheme.danger)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(AppTheme.danger.opacity(0.12), in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(AppTheme.danger.opacity(0.25), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(AppPressableStyle())
+                }
+
+                Divider()
+                    .background(Color.white.opacity(0.08))
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(language.text("gate.remaining_time_label"))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(AppTheme.subduedText)
+                        Text(keyAuthManager.formattedRemainingTime(language: language))
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AppTheme.success)
+                            .monospacedDigit()
+                    }
+
+                    Spacer(minLength: 8)
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(language.text("gate.license_expiry_label"))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(AppTheme.subduedText)
+                        Text(license.isPermanent ? language.text("gate.permanent_label") : (license.expiry.isEmpty ? "—" : license.expiry))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.84))
+                            .lineLimit(1)
+                    }
+                }
+
+                if license.maxDevices > 0 {
+                    HStack {
+                        Text(language.text("gate.devices_label"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AppTheme.subduedText)
+                        Spacer()
+                        Text("\(license.usedDevices)/\(license.maxDevices)")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AppTheme.accentSoft)
+                    }
+                }
+            }
+            .padding(14)
+            .background(
+                LinearGradient(
+                    colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 23, style: .continuous)
+            )
+            .overlay { StudioGlassHighlight(cornerRadius: 23, intensity: 0.75) }
+            .overlay { AppCardBorder(cornerRadius: 23) }
+        }
     }
 
     private var deviceOverview: some View {

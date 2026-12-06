@@ -706,3 +706,7 @@
 "gate.license_expiry_label" = "Thời hạn";
 "gate.permanent_label" = "Vĩnh viễn";
 "gate.logout_button" = "Khóa lại & Đăng xuất Key";
+"gate.remaining_time_label" = "Thời gian còn lại";
+"gate.devices_label" = "Thiết bị";
+"gate.switch_key_short" = "Đổi Key";
+"gate.days_short" = "ngày";

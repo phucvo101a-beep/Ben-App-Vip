@@ -170,10 +170,24 @@ struct SettingsView: View {
                             )
                             SettingsRowDivider()
                             SettingsValueRow(
+                                symbol: "timer",
+                                title: language.text("gate.remaining_time_label"),
+                                value: keyAuthManager.formattedRemainingTime(language: language)
+                            )
+                            SettingsRowDivider()
+                            SettingsValueRow(
                                 symbol: "clock.fill",
                                 title: language.text("gate.license_expiry_label"),
                                 value: license.isPermanent ? language.text("gate.permanent_label") : (license.expiry.isEmpty ? "—" : license.expiry)
                             )
+                            if license.maxDevices > 0 {
+                                SettingsRowDivider()
+                                SettingsValueRow(
+                                    symbol: "iphone.and.arrow.forward",
+                                    title: language.text("gate.devices_label"),
+                                    value: "\(license.usedDevices)/\(license.maxDevices)"
+                                )
+                            }
                             SettingsRowDivider()
                             Button(role: .destructive) {
                                 keyAuthManager.logout()

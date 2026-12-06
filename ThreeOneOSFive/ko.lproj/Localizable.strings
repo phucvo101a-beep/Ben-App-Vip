@@ -701,3 +701,7 @@
 "gate.license_expiry_label" = "만료";
 "gate.permanent_label" = "영구";
 "gate.logout_button" = "잠금 및 키 로그아웃";
+"gate.remaining_time_label" = "남은 시간";
+"gate.devices_label" = "기기 수";
+"gate.switch_key_short" = "키 변경";
+"gate.days_short" = "일";
