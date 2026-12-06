@@ -109,7 +109,17 @@ class AppState: ObservableObject {
             patch: v.patch,
             build: AppInfo.osBuild
         )
-        guard applicable else { return }
+        guard applicable else {
+            if ExploitSupportPolicy.supportsWorseQuery(
+                major: v.major,
+                minor: v.minor,
+                patch: v.patch,
+                build: AppInfo.osBuild
+            ) {
+                exploitStatus = .success(method: "worse_query")
+            }
+            return
+        }
 
         refreshKernelExploitStatus()
         maybeAutoRunKernelExploit()

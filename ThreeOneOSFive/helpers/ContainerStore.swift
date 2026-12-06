@@ -70,6 +70,11 @@ enum ContainerStore {
     private static var shouldUseBadQuery: Bool {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
     }
+    private static var canReachSystemAreas: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
+    }
+    private static let badQueryFlagLock = NSLock()
+    private static var preferredAltQueryFlags: Bool?
     private static let applicationBundleRoots: [(path: String, nested: Bool)] = [
         ("/var/containers/Bundle/Application", true),
         ("/Applications", false),
@@ -373,18 +378,20 @@ enum ContainerStore {
             log("browser: MCM com.apple.lsd activation unavailable detail=\(detail)")
         }
 
-        let traversedSystemDirectories = enumerateDirectoriesWithTraversalGrant(path: systemDataRoot)
-        let systemDirectories = traversedSystemDirectories.isEmpty
-            ? enumerateDirectories(path: systemDataRoot)
-            : traversedSystemDirectories
-        for directory in systemDirectories {
-            // Attempt the raw metadata read even without a traversal grant:
-            // it succeeds when the sandbox escape is active, which is the
-            // only path left when MCM/bad_query grants are denied.
-            guard readContainerMetadata(containerPath: directory)?.bundleID == "com.apple.lsd" else {
-                continue
+        if canReachSystemAreas {
+            let traversedSystemDirectories = enumerateDirectoriesWithTraversalGrant(path: systemDataRoot)
+            let systemDirectories = traversedSystemDirectories.isEmpty
+                ? enumerateDirectories(path: systemDataRoot)
+                : traversedSystemDirectories
+            for directory in systemDirectories {
+                // Attempt the raw metadata read even without a traversal grant:
+                // it succeeds when the sandbox escape is active, which is the
+                // only path left when MCM/bad_query grants are denied.
+                guard readContainerMetadata(containerPath: directory)?.bundleID == "com.apple.lsd" else {
+                    continue
+                }
+                addCachePath((directory as NSString).appendingPathComponent("Library/Caches"))
             }
-            addCachePath((directory as NSString).appendingPathComponent("Library/Caches"))
         }
 
         // Older and Simulator layouts keep the same store outside the MCM
@@ -533,7 +540,55 @@ enum ContainerStore {
         guard shouldUseBadQuery else { return -1 }
         let clean = containerPath.hasSuffix("/") ? String(containerPath.dropLast()) : containerPath
         var pathC = clean.utf8CString.map { Int8($0) }
-        return bad_query(&pathC, true, nil, false)
+
+        badQueryFlagLock.lock()
+        let cachedAlt = preferredAltQueryFlags
+        badQueryFlagLock.unlock()
+
+        // Mirrors WQFiles' WQAccess.m: iOS 26 needs alternative flags first; iOS 27
+        // uses standard flags first and falls back to alternative flags if opening fails.
+        let altFirst = cachedAlt ?? !canReachSystemAreas
+        var handle = bad_query(&pathC, true, nil, altFirst)
+        if handle >= 0, !canOpenGrantedPath(clean) {
+            bad_query_release(handle)
+            handle = -8
+        }
+
+        if handle < 0, handle != -1, handle != -2 {
+            var alt = bad_query(&pathC, true, nil, !altFirst)
+            if alt >= 0, !canOpenGrantedPath(clean) {
+                bad_query_release(alt)
+                alt = -8
+            }
+            if alt >= 0 {
+                badQueryFlagLock.lock()
+                if preferredAltQueryFlags == nil {
+                    preferredAltQueryFlags = !altFirst
+                }
+                badQueryFlagLock.unlock()
+                return alt
+            }
+        }
+
+        if handle >= 0 {
+            badQueryFlagLock.lock()
+            if preferredAltQueryFlags == nil {
+                preferredAltQueryFlags = altFirst
+            }
+            badQueryFlagLock.unlock()
+        }
+        return handle
+    }
+
+    private static func canOpenGrantedPath(_ path: String) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return false }
+        if (st.st_mode & S_IFMT) == S_IFDIR {
+            guard let dir = opendir(path) else { return false }
+            closedir(dir)
+            return true
+        }
+        return access(path, R_OK) == 0
     }
 
     static func containersFromFilesystem() -> [InstalledApp] {
