@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import MachO
 
 struct SecLicenseInfo: Equatable {
     let valid: Bool
@@ -183,6 +184,7 @@ final class SecCoreBridge {
 
     func preflight() -> SecAuthResponse {
         loadLibraryIfNeeded()
+        _ = verifyMainTextIntegrityCrossCheck()
         guard let fn = fnPreflight else {
             return .failure(
                 status: "tampered",
@@ -244,8 +246,78 @@ final class SecCoreBridge {
         return hex
     }
 
+    func mainExecutableTextHashHex() -> String {
+        guard let digest = verifiedMainTextDigest() else { return "" }
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func verifiedMainTextDigest() -> [UInt8]? {
+        var cDigest = [UInt8](repeating: 0, count: 32)
+        var guardMask: UInt32 = 0
+        let ok = cDigest.withUnsafeMutableBufferPointer { buf -> Bool in
+            guard let base = buf.baseAddress else { return false }
+            return p3105_rasp_copy_text_hash_and_guard(base, UInt32(buf.count), &guardMask)
+        }
+        guard ok, guardMask == 0, let swiftDigest = swiftMainTextSectionDigest() else {
+            return nil
+        }
+        var diff: UInt8 = 0
+        for i in 0..<32 {
+            diff |= (cDigest[i] ^ swiftDigest[i])
+        }
+        return diff == 0 ? cDigest : nil
+    }
+
+    private func verifyMainTextIntegrityCrossCheck() -> Bool {
+        let inlineMask = p3105_rasp_inline_guard()
+        return inlineMask == 0 && verifiedMainTextDigest() != nil
+    }
+
+    private func swiftMainTextSectionDigest() -> [UInt8]? {
+        guard let hdrPtr = _dyld_get_image_header(0) else { return nil }
+        let hdr = UnsafeRawPointer(hdrPtr).load(as: mach_header_64.self)
+        guard hdr.magic == MH_MAGIC_64 else { return nil }
+
+        let slide = _dyld_get_image_vmaddr_slide(0)
+        var cmdPtr = UnsafeRawPointer(hdrPtr).advanced(by: MemoryLayout<mach_header_64>.size)
+
+        for _ in 0..<hdr.ncmds {
+            let lc = cmdPtr.load(as: load_command.self)
+            guard lc.cmdsize >= MemoryLayout<load_command>.size else { break }
+            if lc.cmd == LC_SEGMENT_64 {
+                let seg = cmdPtr.load(as: segment_command_64.self)
+                let segName = withUnsafeBytes(of: seg.segname) { raw in
+                    String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+                }
+                if segName == "__TEXT" {
+                    var sectPtr = cmdPtr.advanced(by: MemoryLayout<segment_command_64>.size)
+                    for _ in 0..<seg.nsects {
+                        let sect = sectPtr.load(as: section_64.self)
+                        let sectName = withUnsafeBytes(of: sect.sectname) { raw in
+                            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+                        }
+                        if sectName == "__text", sect.size > 0, sect.size < 64 * 1024 * 1024 {
+                            let addr = Int(truncatingIfNeeded: sect.addr) &+ slide
+                            guard let textPtr = UnsafeRawPointer(bitPattern: addr) else { return nil }
+                            let textData = Data(
+                                bytesNoCopy: UnsafeMutableRawPointer(mutating: textPtr),
+                                count: Int(sect.size),
+                                deallocator: .none
+                            )
+                            return Array(SHA256.hash(data: textData))
+                        }
+                        sectPtr = sectPtr.advanced(by: MemoryLayout<section_64>.size)
+                    }
+                }
+            }
+            cmdPtr = cmdPtr.advanced(by: Int(lc.cmdsize))
+        }
+        return nil
+    }
+
     private func activateWith(_ fn: FnStrArgRetStr?, licenseKey: String) -> SecAuthResponse {
         loadLibraryIfNeeded()
+        _ = verifyMainTextIntegrityCrossCheck()
         guard let fn else {
             return .failure(
                 status: "tampered",
@@ -264,6 +336,7 @@ final class SecCoreBridge {
 
     private func heartbeatWith(_ fn: FnNoArgRetStr?) -> SecAuthResponse {
         loadLibraryIfNeeded()
+        _ = verifyMainTextIntegrityCrossCheck()
         guard let fn else {
             return .failure(
                 status: "tampered",
@@ -284,7 +357,7 @@ final class SecCoreBridge {
         guard invariant == 0 else { return false }
 
         loadLibraryIfNeeded()
-        guard let verifyFn, !tamperDetected() else { return false }
+        guard let verifyFn, !tamperDetected(), verifyMainTextIntegrityCrossCheck() else { return false }
         let code = ticket.withCString { cstr in
             verifyFn(cstr)
         }

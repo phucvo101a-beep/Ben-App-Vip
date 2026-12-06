@@ -8,3 +8,4 @@
 #import "kexploit/kutils.h"
 #import "helpers/AppIconHelper.h"
 #import "helpers/SecureZeroHelper.h"
+#import "Hardening/AntiTamperSyscall.h"
