@@ -549,3 +549,104 @@
 "redesign.home_subtitle" = "Khám phá, sắp xếp và quản lý nội dung iOS trong một không gian duy nhất.";
 "redesign.sources_count" = "%lld nguồn";
 "redesign.items_count" = "%lld mục";
+
+/* Multi-language & UI localization */
+"onboarding.language_title" = "Chọn ngôn ngữ";
+"onboarding.language_footer" = "Bạn có thể thay đổi ngôn ngữ bất kỳ lúc nào trong phần Cài đặt.";
+
+"home.control_center" = "TRUNG TÂM ĐIỀU KHIỂN";
+"home.menu_settings_logs" = "Cài đặt và nhật ký";
+"home.eyebrow" = "KHÔNG GIAN QUẢN LÝ";
+"home.hero_title" = "Kiểm soát thiết bị.\nĐơn giản và chính xác.";
+"home.hero_subtitle" = "Công cụ, dữ liệu và bảo trì được sắp xếp trong một nơi.";
+"home.system_ready" = "HỆ THỐNG SẴN SÀNG";
+"home.current_device" = "THIẾT BỊ HIỆN TẠI";
+"home.device_accessibility" = "Thông tin thiết bị và phiên bản";
+"home.main_tools" = "Công cụ chính";
+"home.tools_count" = "04 CÔNG CỤ";
+"home.tool_projects" = "Dự án của tôi";
+"home.tool_projects_detail" = "Tạo và quản lý dự án";
+"home.tool_files" = "Quản lý tệp";
+"home.tool_files_detail" = "Duyệt dữ liệu ứng dụng";
+"home.tool_cleaner" = "Dọn dẹp";
+"home.tool_cleaner_detail" = "Bảo trì bộ nhớ tạm";
+"home.tool_wallpapers" = "Công cụ hình nền";
+"home.tool_wallpapers_detail" = "Quản lý gói hình nền";
+"home.tool_device_info" = "Thông tin thiết bị";
+"home.tool_device_info_detail" = "Phiên bản và trạng thái";
+"home.maintenance_title" = "Dọn dẹp & bảo trì";
+"home.maintenance_detail" = "Quét bộ nhớ tạm trong phạm vi an toàn";
+
+"settings.eyebrow" = "TÙY CHỈNH HỆ THỐNG";
+"settings.subtitle" = "Thông tin thiết bị và trạng thái vận hành";
+"settings.language_section" = "NGÔN NGỮ";
+"settings.version_info" = "THÔNG TIN PHIÊN BẢN";
+"settings.ios_build" = "Mã bản dựng iOS";
+"settings.app_version" = "Phiên bản ứng dụng";
+"settings.app_build" = "Bản dựng ứng dụng";
+"settings.system_status" = "TRẠNG THÁI HỆ THỐNG";
+"settings.dev_mode_fixed" = "Được bật cố định. Không có tùy chọn tắt trong ứng dụng.";
+"settings.always_on" = "LUÔN BẬT";
+"settings.tools_maintenance" = "CÔNG CỤ VÀ BẢO TRÌ";
+"settings.cleaner_detail" = "Quét bộ nhớ đệm và tệp tạm an toàn";
+"settings.reset_wallpaper" = "Đặt lại hình nền";
+"settings.app_label" = "ỨNG DỤNG";
+"settings.build_label" = "Mã bản dựng: %@";
+
+"projects.eyebrow" = "THƯ VIỆN CỦA TÔI";
+"projects.title" = "Dự án của tôi";
+"projects.subtitle" = "Tạo mới, nhập và quản lý gói dự án";
+"projects.all_categories" = "Tất cả";
+"projects.other_section" = "DỰ ÁN KHÁC";
+"projects.pack_count_chip" = "%lld gói";
+"projects.pack_count_header" = "%lld GÓI";
+"projects.files_count_short" = "%lld tệp";
+"projects.active_badge" = "Đang bật";
+"projects.active_with_author" = "Đang bật · %@";
+"projects.quick_toggle_section" = "Kích hoạt nhanh";
+"projects.toggle_on_title" = "Đang bật (đã áp dụng)";
+"projects.toggle_off_title" = "Đang tắt (tệp gốc)";
+"projects.toggle_subtitle" = "Bật để áp dụng tệp · Tắt để khôi phục tệp gốc";
+"projects.toggle_enable_hint" = "Bật để áp dụng gói";
+"projects.toggle_disable_hint" = "Tắt để khôi phục tệp gốc";
+
+"modskin.section_title" = "Xem đồ ModSkin";
+"modskin.section_footer" = "Chạm vào từng tệp đồ phía trên để xem cấu trúc AssetBundle và mã nhận diện của gói ModSkin này.";
+"modskin.target_game" = "Game đích";
+"modskin.asset_count" = "Số tệp đồ";
+"modskin.skin_code" = "Mã skin";
+"modskin.slot_alok" = "Nhân vật Alok (Avatar & Trang phục)";
+"modskin.slot_avatar" = "Trang phục / Avatar nhân vật";
+"modskin.slot_generic" = "Tài nguyên đồ ModSkin";
+"modskin.asset_alok" = "Mô hình & trang phục Alok";
+"modskin.asset_avatar" = "Gói AssetBundle Avatar";
+"modskin.format_unity" = "UnityFS · %@ (Mã hóa game)";
+"modskin.format_image" = "Hình ảnh xem trước";
+"modskin.format_binary" = "Dữ liệu nhị phân (%@)";
+"modskin.preview_images" = "Hình ảnh xem trước";
+"modskin.asset_info" = "Thông tin tệp ModSkin";
+"modskin.asset_type" = "Loại đồ";
+"modskin.asset_format" = "Định dạng";
+"modskin.asset_size" = "Dung lượng";
+"modskin.target_path" = "Đường dẫn đích trong game";
+"modskin.header_strings" = "Header & Chuỗi nhận diện";
+"modskin.hex_preview" = "Xem trước Hex (256 byte đầu)";
+
+"files.hero_title" = "Kho dữ liệu";
+"files.hero_subtitle" = "Chọn ứng dụng để mở vùng dữ liệu riêng.";
+"files.apps_unit" = "ỨNG DỤNG";
+"files.search_results_header" = "KẾT QUẢ TÌM KIẾM";
+"files.detected_apps_header" = "ỨNG DỤNG ĐÃ PHÁT HIỆN";
+"files.open_workspace_a11y" = "Mở không gian dữ liệu %@";
+"files.missing_container_hint" = "Không tìm thấy đường dẫn dữ liệu của ứng dụng này";
+"files.tap_to_open_hint" = "Chạm để mở dữ liệu ứng dụng";
+
+"cleaner.eyebrow" = "CHĂM SÓC THIẾT BỊ";
+"cleaner.safe_scope" = "PHẠM VI AN TOÀN";
+"cleaner.heading_title" = "Dọn dẹp & bảo trì";
+"cleaner.heading_subtitle" = "Kiểm tra bộ nhớ đệm và tệp tạm có thể thu hồi.";
+
+"wallpaper.eyebrow" = "CÔNG CỤ HÌNH NỀN";
+"wallpaper.heading_title" = "Quản lý hình nền";
+"wallpaper.heading_subtitle" = "Kiểm tra quyền truy cập và gói đã nhập";
+"wallpaper.checked_badge" = "ĐÃ KIỂM TRA";

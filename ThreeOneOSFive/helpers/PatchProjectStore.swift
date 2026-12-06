@@ -20,11 +20,42 @@ struct PatchStoreAlert: Identifiable {
     }
 }
 
+struct PendingForceRestore: Identifiable {
+    let id = UUID()
+    let projectID: UUID
+    let projectName: String
+    let isPrivate: Bool
+    let isAuthorCopy: Bool
+    let receipt: PatchTransactionReceipt
+    let changedPaths: [String]
+
+    func message(language: AppLanguage) -> String {
+        guard !isPrivate || isAuthorCopy else {
+            return language.text(
+                "patch.restore_changed_private_message",
+                Int64(changedPaths.count)
+            )
+        }
+        var visiblePaths = changedPaths.prefix(5).joined(separator: "\n")
+        if changedPaths.count > 5 {
+            visiblePaths += "\n…"
+        }
+        return language.text(
+            "patch.restore_changed_message",
+            Int64(changedPaths.count),
+            visiblePaths
+        )
+    }
+}
+
 @MainActor
 final class PatchProjectStore: ObservableObject {
     @Published private(set) var items: [PatchLibraryItem] = []
+    @Published private(set) var activeProjectIDs: Set<UUID> = []
+    @Published private(set) var togglingProjectIDs: Set<UUID> = []
     @Published private(set) var isBusy = false
     @Published var passwordRequest: PatchPasswordRequest?
+    @Published var pendingForceRestore: PendingForceRestore?
     @Published var alert: PatchStoreAlert?
     @Published var unlockErrorKey: String?
 
@@ -44,7 +75,8 @@ final class PatchProjectStore: ObservableObject {
         let generation = reloadGeneration
         Task.detached(priority: .userInitiated) { [weak self] in
             let loadedItems = PatchProjectLibrary.load()
-            await self?.finishInitialLoad(loadedItems, generation: generation)
+            let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+            await self?.finishInitialLoad(loadedItems, activeIDs: activeIDs, generation: generation)
         }
     }
 
@@ -53,19 +85,162 @@ final class PatchProjectStore: ObservableObject {
         let generation = reloadGeneration
         Task.detached(priority: .userInitiated) { [weak self] in
             let loadedItems = PatchProjectLibrary.load()
-            await self?.applyReload(loadedItems, generation: generation)
+            let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+            await self?.applyReload(loadedItems, activeIDs: activeIDs, generation: generation)
         }
     }
 
-    private func finishInitialLoad(_ loadedItems: [PatchLibraryItem], generation: Int) {
+    func isApplied(_ projectID: UUID) -> Bool {
+        activeProjectIDs.contains(projectID)
+    }
+
+    func isToggling(_ projectID: UUID) -> Bool {
+        togglingProjectIDs.contains(projectID)
+    }
+
+    func refreshActivationStates() {
+        let currentItems = items
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let activeIDs = Self.computeActiveProjectIDs(from: currentItems)
+            await MainActor.run {
+                self?.activeProjectIDs = activeIDs
+            }
+        }
+    }
+
+    func setEnabled(_ enabled: Bool, for item: PatchLibraryItem) {
+        guard !togglingProjectIDs.contains(item.id),
+              let baseProject = item.project else {
+            return
+        }
+        togglingProjectIDs.insert(item.id)
+        let projectID = item.id
+        let projectName = item.displayName(fallback: baseProject.name)
+        let isPrivate = baseProject.isPrivate
+        let isAuthorCopy = item.isAuthorCopy
+        let shouldSyncWorkspace = item.isWorkspaceSchema && item.canInspectContents
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            if enabled {
+                do {
+                    let project = shouldSyncWorkspace
+                        ? try PatchProjectLibrary.synchronizeWorkspace(item: item)
+                        : baseProject
+                    _ = try DevicePatchService.apply(project: project)
+                    let refreshedItems = shouldSyncWorkspace ? PatchProjectLibrary.load() : nil
+                    await self?.finishToggleApply(
+                        projectID: projectID,
+                        refreshedItems: refreshedItems
+                    )
+                } catch let error as PatchPackageError {
+                    await self?.failToggle(
+                        projectID: projectID,
+                        isPrivate: isPrivate,
+                        isAuthorCopy: isAuthorCopy,
+                        error: error
+                    )
+                } catch {
+                    await self?.failToggle(
+                        projectID: projectID,
+                        isPrivate: isPrivate,
+                        isAuthorCopy: isAuthorCopy,
+                        error: .applyFailed
+                    )
+                }
+            } else {
+                guard let receipt = DevicePatchService.latestReceipt(projectID: projectID) else {
+                    await self?.finishToggleRestore(projectID: projectID, showAlert: false)
+                    return
+                }
+                do {
+                    let inspection = try DevicePatchService.inspectRestore(receipt: receipt)
+                    if inspection.changedTargets.isEmpty {
+                        try DevicePatchService.restore(receipt: receipt)
+                        await self?.finishToggleRestore(projectID: projectID, showAlert: true)
+                    } else {
+                        let changedPaths = inspection.changedTargets.map(\.displayPath)
+                        await self?.requestForceRestore(
+                            PendingForceRestore(
+                                projectID: projectID,
+                                projectName: projectName,
+                                isPrivate: isPrivate,
+                                isAuthorCopy: isAuthorCopy,
+                                receipt: receipt,
+                                changedPaths: changedPaths
+                            )
+                        )
+                    }
+                } catch let error as PatchPackageError {
+                    await self?.failToggle(
+                        projectID: projectID,
+                        isPrivate: isPrivate,
+                        isAuthorCopy: isAuthorCopy,
+                        error: error
+                    )
+                } catch {
+                    await self?.failToggle(
+                        projectID: projectID,
+                        isPrivate: isPrivate,
+                        isAuthorCopy: isAuthorCopy,
+                        error: .restoreFailed
+                    )
+                }
+            }
+        }
+    }
+
+    func confirmForceRestore() {
+        guard let pending = pendingForceRestore else { return }
+        pendingForceRestore = nil
+        togglingProjectIDs.insert(pending.projectID)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                try DevicePatchService.restore(
+                    receipt: pending.receipt,
+                    allowChangedTargets: true
+                )
+                await self?.finishToggleRestore(projectID: pending.projectID, showAlert: true)
+            } catch let error as PatchPackageError {
+                await self?.failToggle(
+                    projectID: pending.projectID,
+                    isPrivate: pending.isPrivate,
+                    isAuthorCopy: pending.isAuthorCopy,
+                    error: error
+                )
+            } catch {
+                await self?.failToggle(
+                    projectID: pending.projectID,
+                    isPrivate: pending.isPrivate,
+                    isAuthorCopy: pending.isAuthorCopy,
+                    error: .restoreFailed
+                )
+            }
+        }
+    }
+
+    func cancelForceRestore() {
+        pendingForceRestore = nil
+    }
+
+    private func finishInitialLoad(
+        _ loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
+        generation: Int
+    ) {
         guard generation == reloadGeneration else { return }
         items = loadedItems
+        activeProjectIDs = activeIDs
         isBusy = false
     }
 
-    private func applyReload(_ loadedItems: [PatchLibraryItem], generation: Int) {
+    private func applyReload(
+        _ loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
+        generation: Int
+    ) {
         guard generation == reloadGeneration else { return }
         items = loadedItems
+        activeProjectIDs = activeIDs
     }
 
     func create(project: PatchProject, password: String?) {
@@ -136,7 +311,12 @@ final class PatchProjectStore: ObservableObject {
                     await self?.requestPassword(pending: pending)
                 } else {
                     let loadedItems = PatchProjectLibrary.load()
-                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
+                    let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                    await self?.finishOperation(
+                        loadedItems: loadedItems,
+                        activeIDs: activeIDs,
+                        successMessageKey: "patch.imported_message"
+                    )
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -168,7 +348,12 @@ final class PatchProjectStore: ObservableObject {
                     await self?.requestPassword(pending: pending)
                 } else {
                     let loadedItems = PatchProjectLibrary.load()
-                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
+                    let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                    await self?.finishOperation(
+                        loadedItems: loadedItems,
+                        activeIDs: activeIDs,
+                        successMessageKey: "patch.imported_message"
+                    )
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -229,7 +414,12 @@ final class PatchProjectStore: ObservableObject {
                     await self?.requestPassword(pending: pending)
                 } else {
                     let loadedItems = PatchProjectLibrary.load()
-                    await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.imported_message")
+                    let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                    await self?.finishOperation(
+                        loadedItems: loadedItems,
+                        activeIDs: activeIDs,
+                        successMessageKey: "patch.imported_message"
+                    )
                 }
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
@@ -282,7 +472,12 @@ final class PatchProjectStore: ObservableObject {
                 }
                 await self?.clearPendingUnlock()
                 let loadedItems = PatchProjectLibrary.load()
-                await self?.finishOperation(loadedItems: loadedItems, successMessageKey: "patch.unlocked_message")
+                let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                await self?.finishOperation(
+                    loadedItems: loadedItems,
+                    activeIDs: activeIDs,
+                    successMessageKey: "patch.unlocked_message"
+                )
             } catch let error as PatchPackageError {
                 await self?.failUnlock(error)
             } catch {
@@ -314,15 +509,17 @@ final class PatchProjectStore: ObservableObject {
 
     func synchronizeWorkspace(projectID: UUID, reportsSuccess: Bool = false) {
         guard let item = items.first(where: { $0.id == projectID }),
-              item.summary.schemaVersion >= 2,
+              item.isWorkspaceSchema,
               !isBusy else { return }
         isBusy = true
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 _ = try PatchProjectLibrary.synchronizeWorkspace(item: item)
                 let loadedItems = PatchProjectLibrary.load()
+                let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
                 await self?.finishWorkspaceSynchronization(
                     loadedItems: loadedItems,
+                    activeIDs: activeIDs,
                     reportsSuccess: reportsSuccess
                 )
             } catch let error as PatchPackageError {
@@ -335,10 +532,12 @@ final class PatchProjectStore: ObservableObject {
 
     private func finishWorkspaceSynchronization(
         loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
         reportsSuccess: Bool
     ) {
         reloadGeneration += 1
         items = loadedItems
+        activeProjectIDs = activeIDs
         isBusy = false
         if reportsSuccess {
             alert = PatchStoreAlert(
@@ -358,7 +557,12 @@ final class PatchProjectStore: ObservableObject {
             do {
                 try operation()
                 let loadedItems = PatchProjectLibrary.load()
-                await self?.finishOperation(loadedItems: loadedItems, successMessageKey: successMessageKey)
+                let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                await self?.finishOperation(
+                    loadedItems: loadedItems,
+                    activeIDs: activeIDs,
+                    successMessageKey: successMessageKey
+                )
             } catch let error as PatchPackageError {
                 await self?.failOperation(error)
             } catch {
@@ -440,11 +644,72 @@ final class PatchProjectStore: ObservableObject {
         unlockErrorKey = nil
     }
 
-    private func finishOperation(loadedItems: [PatchLibraryItem], successMessageKey: String) {
+    private func finishOperation(
+        loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
+        successMessageKey: String
+    ) {
         reloadGeneration += 1
         items = loadedItems
+        activeProjectIDs = activeIDs
         isBusy = false
         alert = PatchStoreAlert(titleKey: "common.done", messageKey: successMessageKey)
+    }
+
+    private func finishToggleApply(
+        projectID: UUID,
+        refreshedItems: [PatchLibraryItem]?
+    ) {
+        if let refreshedItems {
+            reloadGeneration += 1
+            items = refreshedItems
+        }
+        togglingProjectIDs.remove(projectID)
+        activeProjectIDs.insert(projectID)
+        alert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.applied_message")
+    }
+
+    private func finishToggleRestore(
+        projectID: UUID,
+        showAlert: Bool
+    ) {
+        togglingProjectIDs.remove(projectID)
+        activeProjectIDs.remove(projectID)
+        if showAlert {
+            alert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.restored_message")
+        }
+    }
+
+    private func requestForceRestore(_ pending: PendingForceRestore) {
+        togglingProjectIDs.remove(pending.projectID)
+        pendingForceRestore = pending
+    }
+
+    private func failToggle(
+        projectID: UUID,
+        isPrivate: Bool,
+        isAuthorCopy: Bool,
+        error: PatchPackageError
+    ) {
+        togglingProjectIDs.remove(projectID)
+        if isPrivate && !isAuthorCopy {
+            alert = PatchStoreAlert(
+                titleKey: "common.failed",
+                messageKey: "patch.error.private_operation"
+            )
+        } else {
+            present(error)
+        }
+    }
+
+    private nonisolated static func computeActiveProjectIDs(
+        from items: [PatchLibraryItem]
+    ) -> Set<UUID> {
+        var active = Set<UUID>()
+        for item in items where DevicePatchService.latestReceipt(projectID: item.id) != nil {
+            active.insert(item.id)
+        }
+        return active
     }
 
     private func failOperation(_ error: PatchPackageError) {

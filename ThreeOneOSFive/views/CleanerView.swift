@@ -73,17 +73,17 @@ struct CleanerView: View {
     private var cleanerHeading: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                StudioEyebrow(text: "CHĂM SÓC THIẾT BỊ")
+                StudioEyebrow(text: language.text("cleaner.eyebrow"))
                 Spacer()
-                AppStatusPill(title: "PHẠM VI AN TOÀN", tint: AppTheme.success, systemName: "shield.lefthalf.filled")
+                AppStatusPill(title: language.text("cleaner.safe_scope"), tint: AppTheme.success, systemName: "shield.lefthalf.filled")
             }
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Dọn dẹp & bảo trì")
+                    Text(language.text("cleaner.heading_title"))
                         .font(.system(size: 25, weight: .bold, design: .rounded))
                         .tracking(-0.55)
                         .foregroundStyle(.white)
-                    Text("Kiểm tra bộ nhớ đệm và tệp tạm có thể thu hồi.")
+                    Text(language.text("cleaner.heading_subtitle"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(AppTheme.subduedText)
                         .fixedSize(horizontal: false, vertical: true)

@@ -233,11 +233,11 @@ struct StudioPanel<Content: View>: View {
                                 )
                             )
                     }
+                    .overlay { StudioGlassHighlight(cornerRadius: cornerRadius, intensity: 0.82) }
+                    .overlay { AppCardBorder(cornerRadius: cornerRadius) }
+                    .drawingGroup()
+                    .shadow(color: .black.opacity(0.26), radius: 12, y: 6)
             }
-            .overlay { StudioGlassHighlight(cornerRadius: cornerRadius, intensity: 0.82) }
-            .overlay { AppCardBorder(cornerRadius: cornerRadius) }
-            .shadow(color: .black.opacity(0.36), radius: 22, y: 10)
-            .shadow(color: AppTheme.silverGlow.opacity(0.035), radius: 13, y: -2)
     }
 }
 
@@ -447,21 +447,10 @@ struct AppPressableStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.972 : 1)
-            .rotation3DEffect(
-                .degrees(configuration.isPressed && !reduceMotion ? 1.15 : 0),
-                axis: (x: 1, y: 0, z: 0),
-                perspective: 0.62
-            )
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.968 : 1)
             .opacity(configuration.isPressed ? 0.86 : 1)
-            .brightness(configuration.isPressed ? 0.035 : 0)
-            .shadow(
-                color: configuration.isPressed ? AppTheme.silverGlow.opacity(0.12) : .clear,
-                radius: configuration.isPressed ? 13 : 0,
-                y: configuration.isPressed ? 4 : 0
-            )
             .animation(
-                reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.68),
+                reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.78),
                 value: configuration.isPressed
             )
     }

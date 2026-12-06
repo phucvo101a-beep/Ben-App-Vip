@@ -97,12 +97,12 @@ struct WallpaperLabView: View {
         HStack(spacing: 13) {
             AppRowIcon(systemName: "photo.on.rectangle.angled", tint: AppTheme.accent, symbolSize: 20, frameSize: 48)
             VStack(alignment: .leading, spacing: 4) {
-                StudioEyebrow(text: "CÔNG CỤ HÌNH NỀN")
-                Text("Quản lý hình nền")
+                StudioEyebrow(text: language.text("wallpaper.eyebrow"))
+                Text(language.text("wallpaper.heading_title"))
                     .font(.system(size: 23, weight: .bold, design: .rounded))
                     .tracking(-0.45)
                     .foregroundStyle(.white)
-                Text("Kiểm tra quyền truy cập và gói đã nhập")
+                Text(language.text("wallpaper.heading_subtitle"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(AppTheme.subduedText)
             }
@@ -125,7 +125,7 @@ struct WallpaperLabView: View {
                     )
                     .foregroundStyle(report.canInstall ? Color.green : Color.orange)
                     Spacer()
-                    Text("ĐÃ KIỂM TRA")
+                    Text(language.text("wallpaper.checked_badge"))
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }

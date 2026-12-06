@@ -283,11 +283,11 @@ struct AppDataBrowserView: View {
 
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Kho dữ liệu")
+                        Text(language.text("files.hero_title"))
                             .font(.system(size: 27, weight: .bold, design: .rounded))
                             .tracking(-0.75)
                             .foregroundStyle(.white)
-                        Text("Chọn ứng dụng để mở vùng dữ liệu riêng.")
+                        Text(language.text("files.hero_subtitle"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.70))
                             .lineLimit(2)
@@ -300,7 +300,7 @@ struct AppDataBrowserView: View {
                             .tracking(-1)
                             .foregroundStyle(AppTheme.accent)
                             .contentTransition(.numericText())
-                        Text("ỨNG DỤNG")
+                        Text(language.text("files.apps_unit"))
                             .font(.system(size: 8, weight: .bold, design: .rounded))
                             .tracking(1.1)
                             .foregroundStyle(AppTheme.subduedText)
@@ -394,7 +394,7 @@ struct AppDataBrowserView: View {
 
                 HStack(alignment: .lastTextBaseline) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(hasAppSearchQuery ? "KẾT QUẢ TÌM KIẾM" : "ỨNG DỤNG ĐÃ PHÁT HIỆN")
+                        Text(language.text(hasAppSearchQuery ? "files.search_results_header" : "files.detected_apps_header"))
                             .font(.system(size: 10, weight: .heavy, design: .rounded))
                             .tracking(1.25)
                             .foregroundStyle(AppTheme.accentSoft)
@@ -496,7 +496,7 @@ struct AppDataBrowserView: View {
         .contextMenu {
             openInNewTabButton(destination)
         }
-        .accessibilityLabel("Mở không gian dữ liệu \(AppBrand.name)")
+        .accessibilityLabel(language.text("files.open_workspace_a11y", AppBrand.name))
     }
 
     @ViewBuilder
@@ -510,7 +510,7 @@ struct AppDataBrowserView: View {
 
         if app.containerPath.isEmpty {
             appCard(app, isAvailable: false)
-                .accessibilityHint("Không tìm thấy đường dẫn dữ liệu của ứng dụng này")
+                .accessibilityHint(language.text("files.missing_container_hint"))
         } else {
             Button {
                 pushDestination(destination)
@@ -524,7 +524,7 @@ struct AppDataBrowserView: View {
                 openInNewTabButton(destination)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityHint("Chạm để mở dữ liệu ứng dụng")
+            .accessibilityHint(language.text("files.tap_to_open_hint"))
         }
     }
 

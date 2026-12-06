@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct ThreeOneOSFiveApp: App {
     @StateObject private var appState = AppState()
+    @StateObject private var languageStore = LanguageSettingsStore()
     @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator()
     @StateObject private var patchStore = PatchProjectStore()
@@ -15,18 +16,17 @@ struct ThreeOneOSFiveApp: App {
         log("app: PHUCVN IPA DEV launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
     }
 
-    private var language: AppLanguage { .vietnamese }
-
     var body: some Scene {
         WindowGroup {
             ZStack {
                 ContentView()
                     .environmentObject(appState)
+                    .environmentObject(languageStore)
                     .environmentObject(patchDraftCoordinator)
                     .environmentObject(fileOperationCoordinator)
                     .environmentObject(patchStore)
-                    .environment(\.appLanguage, language)
-                    .environment(\.locale, language.locale)
+                    .environment(\.appLanguage, languageStore.language)
+                    .environment(\.locale, languageStore.language.locale)
                     .opacity(showOnboarding ? 0 : 1)
                     .allowsHitTesting(!showOnboarding)
 
@@ -38,8 +38,9 @@ struct ThreeOneOSFiveApp: App {
                         }
                         appState.detectSupport()
                     }
-                    .environment(\.appLanguage, language)
-                    .environment(\.locale, language.locale)
+                    .environmentObject(languageStore)
+                    .environment(\.appLanguage, languageStore.language)
+                    .environment(\.locale, languageStore.language.locale)
                     .transition(
                         reduceMotion
                             ? .opacity

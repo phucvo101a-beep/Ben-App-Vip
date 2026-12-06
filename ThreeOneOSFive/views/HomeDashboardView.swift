@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeDashboardView: View {
+    @Environment(\.appLanguage) private var language
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = true
@@ -90,7 +91,7 @@ struct HomeDashboardView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
 
-                Text("TRUNG TÂM ĐIỀU KHIỂN")
+                Text(language.text("home.control_center"))
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(1.65)
                     .foregroundStyle(AppTheme.subduedText)
@@ -100,10 +101,10 @@ struct HomeDashboardView: View {
 
             Menu {
                 Button(action: onOpenSettings) {
-                    Label("Cài đặt", systemImage: "gearshape")
+                    Label(language.text("settings.title"), systemImage: "gearshape")
                 }
                 Button(action: onOpenLogs) {
-                    Label("Nhật ký hoạt động", systemImage: "apple.terminal")
+                    Label(language.text("accessibility.open_logs"), systemImage: "apple.terminal")
                 }
             } label: {
                 Image(systemName: "gearshape.fill")
@@ -116,7 +117,7 @@ struct HomeDashboardView: View {
                             .strokeBorder(Color.white.opacity(0.17), lineWidth: 1)
                     }
             }
-            .accessibilityLabel("Cài đặt và nhật ký")
+            .accessibilityLabel(language.text("home.menu_settings_logs"))
         }
         .padding(.top, 4)
     }
@@ -176,7 +177,7 @@ struct HomeDashboardView: View {
 
             VStack(alignment: .leading, spacing: 17) {
                 HStack {
-                    StudioEyebrow(text: "KHÔNG GIAN QUẢN LÝ")
+                    StudioEyebrow(text: language.text("home.eyebrow"))
                     Spacer()
                     Text(AppBrand.author)
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -188,7 +189,7 @@ struct HomeDashboardView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("Kiểm soát thiết bị.\nĐơn giản và chính xác.")
+                    Text(language.text("home.hero_title"))
                         .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 26 : 28, weight: .bold, design: .rounded))
                         .tracking(-0.85)
                         .foregroundStyle(
@@ -200,14 +201,14 @@ struct HomeDashboardView: View {
                         )
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Công cụ, dữ liệu và bảo trì được sắp xếp trong một nơi.")
+                    Text(language.text("home.hero_subtitle"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.66))
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                AppStatusPill(title: "HỆ THỐNG SẴN SÀNG", tint: AppTheme.success)
+                AppStatusPill(title: language.text("home.system_ready"), tint: AppTheme.success)
             }
             .padding(21)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +258,7 @@ struct HomeDashboardView: View {
                 .frame(width: 54, height: 58)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("THIẾT BỊ HIỆN TẠI")
+                    Text(language.text("home.current_device"))
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1.25)
                         .foregroundStyle(AppTheme.subduedText)
@@ -292,12 +293,15 @@ struct HomeDashboardView: View {
             .overlay { AppCardBorder(cornerRadius: 23) }
         }
         .buttonStyle(AppPressableStyle())
-        .accessibilityLabel("Thông tin thiết bị và phiên bản")
+        .accessibilityLabel(language.text("home.device_accessibility"))
     }
 
     private var quickAccess: some View {
         VStack(alignment: .leading, spacing: 13) {
-            StudioSectionHeading(title: "Công cụ chính", detail: "04 CÔNG CỤ")
+            StudioSectionHeading(
+                title: language.text("home.main_tools"),
+                detail: language.text("home.tools_count")
+            )
 
             LazyVGrid(columns: columns, spacing: 12) {
                 Button {
@@ -305,8 +309,8 @@ struct HomeDashboardView: View {
                 } label: {
                     HomeToolCard(
                         symbol: "square.stack.3d.up.fill",
-                        title: "Dự án của tôi",
-                        detail: "Tạo và quản lý dự án",
+                        title: language.text("home.tool_projects"),
+                        detail: language.text("home.tool_projects_detail"),
                         tint: AppTheme.accent,
                         isVisible: hasAppeared,
                         entranceDelay: 0.22,
@@ -320,8 +324,8 @@ struct HomeDashboardView: View {
                 } label: {
                     HomeToolCard(
                         symbol: "folder.fill",
-                        title: "Quản lý tệp",
-                        detail: "Duyệt dữ liệu ứng dụng",
+                        title: language.text("home.tool_files"),
+                        detail: language.text("home.tool_files_detail"),
                         tint: AppTheme.info,
                         isVisible: hasAppeared,
                         entranceDelay: 0.29,
@@ -335,8 +339,8 @@ struct HomeDashboardView: View {
                 } label: {
                     HomeToolCard(
                         symbol: "sparkles",
-                        title: "Dọn dẹp",
-                        detail: "Bảo trì bộ nhớ tạm",
+                        title: language.text("home.tool_cleaner"),
+                        detail: language.text("home.tool_cleaner_detail"),
                         tint: AppTheme.success,
                         isVisible: hasAppeared,
                         entranceDelay: 0.36,
@@ -354,8 +358,8 @@ struct HomeDashboardView: View {
                     } label: {
                         HomeToolCard(
                             symbol: "photo.on.rectangle.angled",
-                            title: "Công cụ hình nền",
-                            detail: "Quản lý gói hình nền",
+                            title: language.text("home.tool_wallpapers"),
+                            detail: language.text("home.tool_wallpapers_detail"),
                             tint: AppTheme.accentSoft,
                             isVisible: hasAppeared,
                             entranceDelay: 0.43,
@@ -367,8 +371,8 @@ struct HomeDashboardView: View {
                     Button(action: onOpenSettings) {
                         HomeToolCard(
                             symbol: "iphone.gen3",
-                            title: "Thông tin thiết bị",
-                            detail: "Phiên bản và trạng thái",
+                            title: language.text("home.tool_device_info"),
+                            detail: language.text("home.tool_device_info_detail"),
                             tint: AppTheme.accentSoft,
                             isVisible: hasAppeared,
                             entranceDelay: 0.43,
@@ -394,10 +398,10 @@ struct HomeDashboardView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Dọn dẹp & bảo trì")
+                    Text(language.text("home.maintenance_title"))
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Quét bộ nhớ tạm trong phạm vi an toàn")
+                    Text(language.text("home.maintenance_detail"))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(AppTheme.subduedText)
                         .lineLimit(2)
@@ -481,17 +485,20 @@ private struct HomeToolCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
         .padding(14)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
-        .overlay { AppCardBorder(cornerRadius: 22) }
-        .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
+                .overlay { AppCardBorder(cornerRadius: 22) }
+                .drawingGroup()
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+        }
         .appEntrance(isVisible: isVisible, delay: entranceDelay)
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 private enum OnboardingStep: Int, CaseIterable {
-    case welcome = 0, versions, install
+    case language = 0, welcome, versions, install
 
     var next: OnboardingStep? { Self(rawValue: rawValue + 1) }
     var prev: OnboardingStep? { Self(rawValue: rawValue - 1) }
@@ -13,12 +13,13 @@ private enum OnboardingNavigationDirection {
 }
 
 struct OnboardingView: View {
+    @EnvironmentObject private var languageStore: LanguageSettingsStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var step: OnboardingStep = .welcome
+    @State private var step: OnboardingStep = .language
     @State private var navigationDirection: OnboardingNavigationDirection = .forward
     var onComplete: () -> Void
 
-    private var language: AppLanguage { .vietnamese }
+    private var language: AppLanguage { languageStore.language }
     private var motionAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.24)
     }
@@ -98,10 +99,91 @@ struct OnboardingView: View {
     @ViewBuilder
     private func page(for s: OnboardingStep) -> some View {
         switch s {
+        case .language: languagePage
         case .welcome: welcomePage
         case .versions: versionsPage
         case .install: installPage
         }
+    }
+
+    private var languagePage: some View {
+        VStack(spacing: 20) {
+            featureIcon(systemName: "globe", color: AppTheme.accent)
+
+            VStack(spacing: 8) {
+                Text(language.text("onboarding.language_title"))
+                    .font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Choose Language · Chọn ngôn ngữ · 언어 선택")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: 12) {
+                ForEach(AppLanguage.allCases) { option in
+                    let isSelected = language == option
+                    Button {
+                        withAnimation(motionAnimation) {
+                            languageStore.select(option)
+                        }
+                    } label: {
+                        HStack(spacing: 14) {
+                            Text(option.badgeCode)
+                                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                                .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.accent)
+                                .frame(width: 42, height: 42)
+                                .background(
+                                    isSelected ? AppTheme.accent : AppTheme.elevatedBackground,
+                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                                }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(option.displayName)
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text(option.nativeSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.subduedText)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(isSelected ? AppTheme.success : AppTheme.subduedText.opacity(0.6))
+                        }
+                        .padding(14)
+                        .background(
+                            isSelected ? AppTheme.elevatedBackground : AppTheme.consoleBackground,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? AppTheme.success.opacity(0.55) : AppTheme.hairline,
+                                    lineWidth: isSelected ? 1.3 : 1
+                                )
+                        }
+                    }
+                    .buttonStyle(AppPressableStyle())
+                }
+            }
+
+            Text(language.text("onboarding.language_footer"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .padding(.top, 12)
     }
 
     private var welcomePage: some View {
@@ -334,7 +416,7 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var controlButtons: some View {
-        if step != .welcome {
+        if step != .language {
             Button {
                 guard let previousStep = step.prev else { return }
                 navigate(to: previousStep, direction: .backward)

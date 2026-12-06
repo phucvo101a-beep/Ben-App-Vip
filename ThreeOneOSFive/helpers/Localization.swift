@@ -1,11 +1,37 @@
+import Combine
 import SwiftUI
 
-enum AppLanguage: String, Identifiable {
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case english = "en"
     case vietnamese = "vi"
+    case korean = "ko"
 
     var id: String { rawValue }
     var locale: Locale { Locale(identifier: rawValue) }
-    var displayName: String { "Tiếng Việt" }
+
+    var badgeCode: String {
+        switch self {
+        case .english: return "EN"
+        case .vietnamese: return "VI"
+        case .korean: return "KO"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .english: return "English"
+        case .vietnamese: return "Tiếng Việt"
+        case .korean: return "한국어"
+        }
+    }
+
+    var nativeSubtitle: String {
+        switch self {
+        case .english: return "English interface"
+        case .vietnamese: return "Giao diện Tiếng Việt"
+        case .korean: return "Korean (한국어)"
+        }
+    }
 
     func text(_ key: String) -> String {
         localizedBundle.localizedString(forKey: key, value: key, table: nil)
@@ -21,6 +47,27 @@ enum AppLanguage: String, Identifiable {
             return .main
         }
         return bundle
+    }
+}
+
+@MainActor
+final class LanguageSettingsStore: ObservableObject {
+    private static let languageStorageKey = "app.selectedLanguage"
+
+    @Published var language: AppLanguage
+
+    init(userDefaults: UserDefaults = .standard) {
+        if let raw = userDefaults.string(forKey: Self.languageStorageKey),
+           let stored = AppLanguage(rawValue: raw) {
+            self.language = stored
+        } else {
+            self.language = .vietnamese
+        }
+    }
+
+    func select(_ newLanguage: AppLanguage) {
+        language = newLanguage
+        UserDefaults.standard.set(newLanguage.rawValue, forKey: Self.languageStorageKey)
     }
 }
 

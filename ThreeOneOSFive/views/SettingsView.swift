@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var languageStore: LanguageSettingsStore
 
     var body: some View {
         NavigationStack {
@@ -12,46 +13,83 @@ struct SettingsView: View {
                     pageHeading
                     deviceCard
 
-                    SettingsGroup(title: "THÔNG TIN PHIÊN BẢN") {
+                    SettingsGroup(title: language.text("settings.language_section")) {
+                        ForEach(Array(AppLanguage.allCases.enumerated()), id: \.element.id) { index, option in
+                            if index > 0 {
+                                SettingsRowDivider()
+                            }
+                            Button {
+                                languageStore.select(option)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(option.badgeCode)
+                                        .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(language == option ? AppTheme.pageBackground : AppTheme.accentSoft)
+                                        .frame(width: 35, height: 35)
+                                        .background(
+                                            language == option ? AppTheme.accent : AppTheme.accentSoft.opacity(0.12),
+                                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        )
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.displayName)
+                                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                                            .foregroundStyle(.white)
+                                        Text(option.nativeSubtitle)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(AppTheme.subduedText)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: language == option ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(language == option ? AppTheme.success : AppTheme.subduedText.opacity(0.5))
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    SettingsGroup(title: language.text("settings.version_info")) {
                         SettingsValueRow(
                             symbol: "gearshape.2.fill",
-                            title: "Phiên bản iOS",
+                            title: language.text("settings.ios_version"),
                             value: AppInfo.osVersion
                         )
                         SettingsRowDivider()
                         SettingsValueRow(
                             symbol: "number",
-                            title: "Mã bản dựng iOS",
+                            title: language.text("settings.ios_build"),
                             value: AppInfo.osBuild
                         )
                         SettingsRowDivider()
                         SettingsValueRow(
                             symbol: "app.badge",
-                            title: "Phiên bản ứng dụng",
+                            title: language.text("settings.app_version"),
                             value: appVersion
                         )
                         SettingsRowDivider()
                         SettingsValueRow(
                             symbol: "hammer.fill",
-                            title: "Bản dựng ứng dụng",
+                            title: language.text("settings.app_build"),
                             value: appBuild
                         )
                     }
 
-                    SettingsGroup(title: "TRẠNG THÁI HỆ THỐNG") {
+                    SettingsGroup(title: language.text("settings.system_status")) {
                         HStack(spacing: 12) {
                             SettingsSymbol(symbol: "hammer.fill", tint: AppTheme.accent)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Chế độ nhà phát triển")
+                                Text(language.text("settings.developer_mode"))
                                     .font(.system(size: 13, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
-                                Text("Được bật cố định. Không có tùy chọn tắt trong ứng dụng.")
+                                Text(language.text("settings.dev_mode_fixed"))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(AppTheme.subduedText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 5)
-                            AppStatusPill(title: "LUÔN BẬT", tint: AppTheme.success, systemName: "lock.fill")
+                            AppStatusPill(title: language.text("settings.always_on"), tint: AppTheme.success, systemName: "lock.fill")
                         }
                         .padding(.vertical, 7)
 
@@ -63,7 +101,7 @@ struct SettingsView: View {
                                 tint: appState.isSupported ? AppTheme.success : AppTheme.warning
                             )
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Khả năng tương thích")
+                                Text(language.text("settings.compatibility"))
                                     .font(.system(size: 13, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
                                 Text("iOS \(AppInfo.osVersion) · \(AppInfo.osBuild)")
@@ -85,14 +123,14 @@ struct SettingsView: View {
                         .padding(.vertical, 8)
                     }
 
-                    SettingsGroup(title: "CÔNG CỤ VÀ BẢO TRÌ") {
+                    SettingsGroup(title: language.text("settings.tools_maintenance")) {
                         NavigationLink {
                             CleanerView()
                         } label: {
                             SettingsNavigationRow(
                                 symbol: "sparkles",
-                                title: "Dọn dẹp & bảo trì",
-                                detail: "Quét bộ nhớ đệm và tệp tạm an toàn"
+                                title: language.text("home.maintenance_title"),
+                                detail: language.text("settings.cleaner_detail")
                             )
                         }
                         .buttonStyle(.plain)
@@ -104,7 +142,7 @@ struct SettingsView: View {
                             } label: {
                                 SettingsNavigationRow(
                                     symbol: "arrow.counterclockwise",
-                                    title: "Đặt lại hình nền",
+                                    title: language.text("settings.reset_wallpaper"),
                                     detail: language.text("wallpaper.reset_settings_footer")
                                 )
                             }
@@ -121,12 +159,12 @@ struct SettingsView: View {
                 .padding(.bottom, 32)
             }
             .background { AppPageBackground() }
-            .navigationTitle("Cài đặt")
+            .navigationTitle(language.text("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(AppTheme.pageBackground.opacity(0.92), for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Đóng") { dismiss() }
+                    Button(language.text("common.close")) { dismiss() }
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(AppTheme.accent)
                 }
@@ -139,12 +177,12 @@ struct SettingsView: View {
         HStack(spacing: 13) {
             AppLogo(size: 52)
             VStack(alignment: .leading, spacing: 4) {
-                StudioEyebrow(text: "TÙY CHỈNH HỆ THỐNG")
-                Text("Cài đặt")
+                StudioEyebrow(text: language.text("settings.eyebrow"))
+                Text(language.text("settings.title"))
                     .font(.system(size: 27, weight: .bold, design: .rounded))
                     .tracking(-0.55)
                     .foregroundStyle(.white)
-                Text("Thông tin thiết bị và trạng thái vận hành")
+                Text(language.text("settings.subtitle"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.subduedText)
             }
@@ -155,7 +193,7 @@ struct SettingsView: View {
     private var deviceCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                StudioEyebrow(text: "THIẾT BỊ HIỆN TẠI")
+                StudioEyebrow(text: language.text("home.current_device"))
                 Spacer()
                 Image(systemName: "checkmark.seal.fill")
                     .font(.system(size: 15, weight: .semibold))
@@ -190,7 +228,7 @@ struct SettingsView: View {
                     Text("iOS \(AppInfo.osVersion)")
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .foregroundStyle(AppTheme.accentSoft)
-                    Text("Mã bản dựng: \(AppInfo.osBuild)")
+                    Text(language.text("settings.build_label", AppInfo.osBuild))
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(AppTheme.subduedText)
                 }
@@ -203,14 +241,14 @@ struct SettingsView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ỨNG DỤNG")
+                    Text(language.text("settings.app_label"))
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .tracking(1.2)
                         .foregroundStyle(AppTheme.subduedText)
                     Text(AppBrand.name)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Tác giả: \(AppBrand.author)")
+                    Text(language.text("patch.by_author", AppBrand.author))
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(AppTheme.accentSoft)
                 }
@@ -242,7 +280,7 @@ struct SettingsView: View {
                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(1.75)
                 .foregroundStyle(AppTheme.accentSoft.opacity(0.8))
-            Text("Tác giả: \(AppBrand.author)")
+            Text(language.text("patch.by_author", AppBrand.author))
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(AppTheme.subduedText.opacity(0.7))
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -15,8 +16,10 @@ private enum WallpaperPackagePickerPolicy {
 
 struct PatchProjectsView: View {
     @Environment(\.appLanguage) private var language
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var draftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var store: PatchProjectStore
+    @Namespace private var categoryNamespace
     @State private var showCreate = false
     @State private var showImporter = false
     @State private var showWallpaperImporter = false
@@ -27,11 +30,16 @@ struct PatchProjectsView: View {
     @State private var isImportingWallpapers = false
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
-    @State private var selectedCategory: PatchLibraryCategory? = nil
+    @State private var selectedCategory: PatchLibraryCategory = .aim
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
     private var allProjectItems: [PatchLibraryItem] { store.items }
+
+    private let gridColumns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
 
     private func projectItems(for category: PatchLibraryCategory) -> [PatchLibraryItem] {
         allProjectItems.filter { $0.category == category }
@@ -39,13 +47,6 @@ struct PatchProjectsView: View {
 
     private var uncategorizedProjectItems: [PatchLibraryItem] {
         allProjectItems.filter { $0.category == nil }
-    }
-
-    private var displayedCategories: [PatchLibraryCategory] {
-        if let selectedCategory {
-            return [selectedCategory]
-        }
-        return PatchLibraryCategory.allCases
     }
 
     private var allWallpaperPackages: [WallpaperStagedPackage] { wallpaperPackages }
@@ -73,12 +74,12 @@ struct PatchProjectsView: View {
                 HStack(spacing: 13) {
                     AppRowIcon(systemName: "square.stack.3d.up.fill", tint: AppTheme.accent, symbolSize: 20, frameSize: 48)
                     VStack(alignment: .leading, spacing: 4) {
-                        StudioEyebrow(text: "THƯ VIỆN CỦA TÔI")
-                        Text("Dự án của tôi")
+                        StudioEyebrow(text: language.text("projects.eyebrow"))
+                        Text(language.text("projects.title"))
                             .font(.system(size: 25, weight: .bold, design: .rounded))
                             .tracking(-0.5)
                             .foregroundStyle(.white)
-                        Text("Tạo mới, nhập và quản lý gói dự án")
+                        Text(language.text("projects.subtitle"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(AppTheme.subduedText)
                     }
@@ -97,95 +98,96 @@ struct PatchProjectsView: View {
 
                 if !allProjectItems.isEmpty {
                     categoryFilterBar
+                        .padding(.bottom, 6)
                 }
 
-                List {
-                    if !hasLocalContent && (store.isBusy || isImportingWallpapers) {
-                        loadingState
-                            .listRowSeparator(.hidden)
-                    } else if !hasLocalContent {
-                        emptyState
-                            .listRowSeparator(.hidden)
-                    } else {
-                        if !allProjectItems.isEmpty {
-                            ForEach(displayedCategories) { category in
-                                let sectionItems = projectItems(for: category)
-                                if !sectionItems.isEmpty {
-                                    Section {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if !hasLocalContent && (store.isBusy || isImportingWallpapers) {
+                            loadingState
+                        } else if !hasLocalContent {
+                            emptyState
+                        } else {
+                            if !allProjectItems.isEmpty {
+                                let sectionItems = projectItems(for: selectedCategory)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    categorySectionHeader(
+                                        title: selectedCategory.title,
+                                        systemImage: selectedCategory.systemImage,
+                                        count: sectionItems.count
+                                    )
+                                    LazyVGrid(columns: gridColumns, spacing: 12) {
                                         ForEach(sectionItems) { item in
-                                            itemRow(item)
-                                                .listRowBackground(AppTheme.consoleBackground)
-                                                .listRowSeparator(.hidden)
-                                                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                                            itemCard(item)
                                         }
-                                        .onDelete { offsets in
-                                            offsets.map { sectionItems[$0] }.forEach(store.delete)
-                                        }
-                                    } header: {
+                                    }
+                                }
+                                .id(selectedCategory)
+                                .transition(
+                                    reduceMotion
+                                        ? .opacity
+                                        : .opacity.combined(with: .scale(scale: 0.985))
+                                )
+
+                                if !uncategorizedProjectItems.isEmpty {
+                                    VStack(alignment: .leading, spacing: 12) {
                                         categorySectionHeader(
-                                            title: category.title,
-                                            systemImage: category.systemImage,
-                                            count: sectionItems.count
+                                            title: language.text("projects.other_section"),
+                                            systemImage: "shippingbox.fill",
+                                            count: uncategorizedProjectItems.count
                                         )
+                                        LazyVGrid(columns: gridColumns, spacing: 12) {
+                                            ForEach(uncategorizedProjectItems) { item in
+                                                itemCard(item)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            if selectedCategory == nil, !uncategorizedProjectItems.isEmpty {
-                                Section("Dự án khác") {
-                                    ForEach(uncategorizedProjectItems) { item in
-                                        itemRow(item)
-                                            .listRowBackground(AppTheme.consoleBackground)
-                                            .listRowSeparator(.hidden)
-                                            .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                                    }
-                                    .onDelete { offsets in
-                                        let custom = uncategorizedProjectItems
-                                        offsets.map { custom[$0] }.forEach(store.delete)
-                                    }
-                                }
-                            }
-                        }
-                        if !allWallpaperPackages.isEmpty {
-                            Section(language.text("tab.wallpapers")) {
-                                ForEach(allWallpaperPackages) { package in
-                                    NavigationLink {
-                                        InstalledWallpaperPackageDetailView(
-                                            package: package,
-                                            onApplied: reloadWallpaperPackages
-                                        )
-                                    } label: {
-                                        wallpaperRow(package)
-                                    }
-                                    .listRowBackground(AppTheme.consoleBackground)
-                                    .listRowSeparator(.hidden)
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                                    .swipeActions(
-                                        edge: .trailing,
-                                        allowsFullSwipe: false
-                                    ) {
-                                        Button(role: .destructive) {
-                                            wallpaperPendingDeletion = package
-                                        } label: {
-                                            Label(
-                                                language.text("common.delete"),
-                                                systemImage: "trash"
-                                            )
+                            if !allWallpaperPackages.isEmpty {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    StudioSectionHeading(
+                                        title: language.text("tab.wallpapers"),
+                                        detail: "\(allWallpaperPackages.count)"
+                                    )
+                                    LazyVGrid(columns: gridColumns, spacing: 12) {
+                                        ForEach(allWallpaperPackages) { package in
+                                            NavigationLink {
+                                                InstalledWallpaperPackageDetailView(
+                                                    package: package,
+                                                    onApplied: reloadWallpaperPackages
+                                                )
+                                            } label: {
+                                                wallpaperCard(package)
+                                            }
+                                            .buttonStyle(AppPressableStyle())
+                                            .contextMenu {
+                                                Button(role: .destructive) {
+                                                    wallpaperPendingDeletion = package
+                                                } label: {
+                                                    Label(
+                                                        language.text("common.delete"),
+                                                        systemImage: "trash"
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            StudioSectionHeading(title: language.text("repository.utilities"))
+                            cleanerCard
+                        }
                     }
-                    Section(language.text("repository.utilities")) {
-                        cleanerRow
-                            .listRowBackground(AppTheme.consoleBackground)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                    }
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, AppTheme.pageInset)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .scrollIndicators(.hidden)
             }
             .background { AppPageBackground() }
             .navigationTitle("")
@@ -339,15 +341,30 @@ struct PatchProjectsView: View {
         store.importPackage(from: request.source)
     }
 
-    private func wallpaperRow(_ package: WallpaperStagedPackage) -> some View {
-        HStack(spacing: 12) {
-            AppRowIcon(systemName: wallpaperSymbol)
-            VStack(alignment: .leading, spacing: 3) {
+    private func wallpaperCard(_ package: WallpaperStagedPackage) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                AppRowIcon(
+                    systemName: wallpaperSymbol,
+                    tint: AppTheme.accentSoft,
+                    symbolSize: 18,
+                    frameSize: 40
+                )
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(AppTheme.subduedText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.055), in: Circle())
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(package.displayName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                InstalledContentKindBadge(kind: .wallpaper, language: language)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+                    .multilineTextAlignment(.leading)
                 Text(language.text(
                     "wallpaper.package_summary",
                     Int64(package.payload.descriptors.count),
@@ -356,38 +373,67 @@ struct PatchProjectsView: View {
                         countStyle: .file
                     )
                 ))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(AppTheme.subduedText)
+                .lineLimit(1)
             }
         }
-        .padding(12)
-        .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(AppTheme.hairline, lineWidth: 1) }
+        .frame(maxWidth: .infinity, minHeight: 122, alignment: .topLeading)
+        .padding(14)
+        .background(
+            LinearGradient(
+                colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
+        .overlay { AppCardBorder(cornerRadius: 22) }
+        .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
     }
 
-    private var cleanerRow: some View {
+    private var cleanerCard: some View {
         Button {
             showCleaner = true
         } label: {
-            HStack(spacing: 12) {
-                AppRowIcon(systemName: "sparkles")
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 13) {
+                AppRowIcon(
+                    systemName: "sparkles",
+                    tint: AppTheme.success,
+                    symbolSize: 19,
+                    frameSize: 44
+                )
+                VStack(alignment: .leading, spacing: 4) {
                     Text(language.text("tab.cleaner"))
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
                     Text(language.text("repository.cleaner_subtitle"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(AppTheme.subduedText)
+                        .lineLimit(2)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                Spacer(minLength: 6)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(AppTheme.accent)
+                    .frame(width: 30, height: 30)
+                    .background(Color.white.opacity(0.07), in: Circle())
             }
-            .contentShape(Rectangle())
+            .padding(15)
+            .background(
+                LinearGradient(
+                    colors: [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            )
+            .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.8) }
+            .overlay { AppCardBorder(cornerRadius: 22) }
+            .shadow(color: .black.opacity(0.24), radius: 14, y: 6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AppPressableStyle())
     }
 
     private var wallpaperSymbol: String {
@@ -457,63 +503,65 @@ struct PatchProjectsView: View {
     }
 
     private var categoryFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+        HStack(spacing: 8) {
+            ForEach(PatchLibraryCategory.allCases) { category in
                 categoryChip(
-                    title: "Tất cả",
-                    count: allProjectItems.count,
-                    systemImage: "square.grid.2x2.fill",
-                    isSelected: selectedCategory == nil
+                    category: category,
+                    count: projectItems(for: category).count,
+                    isSelected: selectedCategory == category
                 ) {
-                    selectedCategory = nil
-                }
-
-                ForEach(PatchLibraryCategory.allCases) { category in
-                    categoryChip(
-                        title: category.title,
-                        count: projectItems(for: category).count,
-                        systemImage: category.systemImage,
-                        isSelected: selectedCategory == category
-                    ) {
+                    guard selectedCategory != category else { return }
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
                         selectedCategory = category
                     }
                 }
             }
-            .padding(.horizontal, AppTheme.pageInset)
-            .padding(.vertical, 6)
         }
+        .padding(5)
+        .background(AppTheme.consoleBackground.opacity(0.9), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .strokeBorder(AppTheme.hairline, lineWidth: 1)
+        }
+        .padding(.horizontal, AppTheme.pageInset)
+        .padding(.vertical, 6)
     }
 
     private func categoryChip(
-        title: String,
+        category: PatchLibraryCategory,
         count: Int,
-        systemImage: String,
         isSelected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 11, weight: .semibold))
-                Text("\(title) (\(count))")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+            VStack(spacing: 2) {
+                HStack(spacing: 5) {
+                    Image(systemName: category.systemImage)
+                        .font(.system(size: 11, weight: .bold))
+                    Text(category.title)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Text(language.text("projects.pack_count_chip", Int64(count)))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .opacity(isSelected ? 0.78 : 0.68)
+                    .lineLimit(1)
             }
             .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.accent)
-            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 8)
             .padding(.vertical, 8)
-            .background(
-                isSelected ? AppTheme.accent : AppTheme.elevatedBackground,
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        isSelected ? Color.white.opacity(0.6) : Color.white.opacity(0.14),
-                        lineWidth: 1
-                    )
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(AppTheme.accent)
+                        .matchedGeometryEffect(id: "patch-category-pill", in: categoryNamespace)
+                }
             }
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AppPressableStyle())
     }
 
     private func categorySectionHeader(
@@ -521,34 +569,87 @@ struct PatchProjectsView: View {
         systemImage: String,
         count: Int
     ) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(AppTheme.accentSoft)
             Text(title)
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                .tracking(0.8)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .tracking(-0.2)
                 .foregroundStyle(.white)
-            Spacer()
-            Text("\(count)")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+            Spacer(minLength: 4)
+            Text(language.text("projects.pack_count_header", Int64(count)))
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(0.8)
                 .foregroundStyle(AppTheme.subduedText)
         }
-        .padding(.vertical, 2)
     }
 
     @ViewBuilder
-    private func itemRow(_ item: PatchLibraryItem) -> some View {
+    private func itemCard(_ item: PatchLibraryItem) -> some View {
         if item.isLocked {
             Button { store.requestUnlock(for: item) } label: {
-                PatchProjectRow(item: item, language: language)
+                PatchProjectGridCard(
+                    item: item,
+                    isApplied: false,
+                    language: language
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(AppPressableStyle())
+            .contextMenu {
+                Button(role: .destructive) {
+                    store.delete(item)
+                } label: {
+                    Label(language.text("common.delete"), systemImage: "trash")
+                }
+            }
         } else {
-            NavigationLink {
-                PatchProjectDetailView(store: store, projectID: item.id)
-            } label: {
-                PatchProjectRow(item: item, language: language)
+            ZStack(alignment: .topTrailing) {
+                NavigationLink {
+                    PatchProjectDetailView(store: store, projectID: item.id)
+                } label: {
+                    PatchProjectGridCard(
+                        item: item,
+                        isApplied: store.isApplied(item.id),
+                        language: language
+                    )
+                }
+                .buttonStyle(AppPressableStyle())
+
+                if store.isToggling(item.id) {
+                    ProgressView()
+                        .frame(width: 44, height: 28)
+                        .padding(12)
+                } else {
+                    Toggle(
+                        isOn: Binding(
+                            get: { store.isApplied(item.id) },
+                            set: { enabled in
+                                store.setEnabled(enabled, for: item)
+                            }
+                        )
+                    ) {
+                        EmptyView()
+                    }
+                    .labelsHidden()
+                    .tint(AppTheme.success)
+                    .scaleEffect(0.82, anchor: .topTrailing)
+                    .padding(12)
+                    .accessibilityLabel(
+                        language.text(
+                            store.isApplied(item.id)
+                                ? "projects.toggle_disable_hint"
+                                : "projects.toggle_enable_hint"
+                        )
+                    )
+                }
+            }
+            .contextMenu {
+                Button(role: .destructive) {
+                    store.delete(item)
+                } label: {
+                    Label(language.text("common.delete"), systemImage: "trash")
+                }
             }
         }
     }
@@ -592,97 +693,98 @@ private struct WallpaperImportFeedback: Identifiable {
     let message: String
 }
 
-private struct PatchProjectRow: View {
+private struct PatchProjectGridCard: View {
     let item: PatchLibraryItem
+    let isApplied: Bool
     let language: AppLanguage
 
-    var body: some View {
-        HStack(spacing: 12) {
-            AppRowIcon(systemName: item.isLocked ? "lock.doc.fill" : "shippingbox.fill")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.displayName(fallback: language.text("patch.locked_project")))
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                InstalledContentKindBadge(kind: .patch, language: language)
-                if let author = item.displayAuthor {
-                    Text(language.text("patch.by_author", author))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text(rowDetail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if item.summary.isPasswordProtected {
-                Image(systemName: "key.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(language.text("patch.password_protected"))
-            }
-            if item.project?.isPrivate == true {
-                Image(systemName: "eye.slash.fill")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.accent)
-                    .accessibilityLabel(language.text("patch.private"))
-            }
+    private var iconTint: Color {
+        if isApplied { return AppTheme.success }
+        switch item.category {
+        case .aim: return AppTheme.accent
+        case .esp: return AppTheme.info
+        case .modskin: return AppTheme.accentSoft
+        case nil: return AppTheme.accent
         }
-        .padding(.vertical, 4)
     }
 
-    private var rowDetail: String {
+    private var subtitleText: String {
+        if isApplied {
+            return language.text("projects.active_with_author", item.displayAuthor ?? AppBrand.author)
+        }
         if item.isLocked {
             return language.text("patch.tap_to_unlock")
         }
         if item.project?.isPrivate == true, !item.isAuthorCopy {
             return language.text("patch.private_received")
         }
-        return language.text(
-            item.isWorkspaceSchema
-                ? "patch.workspace_items_count"
-                : "patch.rules_count",
-            Int64((item.project?.rules.count ?? 0) + (item.project?.directories.count ?? 0))
-        )
+        let count = (item.project?.rules.count ?? 0) + (item.project?.directories.count ?? 0)
+        let author = item.displayAuthor ?? AppBrand.author
+        return "\(author) · \(language.text("projects.files_count_short", Int64(count)))"
     }
-}
-
-private enum InstalledContentKind {
-    case patch
-    case wallpaper
-
-    var localizationKey: String {
-        switch self {
-        case .patch: return "installed.kind.patch"
-        case .wallpaper: return "installed.kind.wallpaper"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .patch: return "shippingbox.fill"
-        case .wallpaper: return "photo.fill"
-        }
-    }
-}
-
-private struct InstalledContentKindBadge: View {
-    let kind: InstalledContentKind
-    let language: AppLanguage
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: kind.systemImage)
-                .accessibilityHidden(true)
-            Text(language.text(kind.localizationKey))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                AppRowIcon(
+                    systemName: item.isLocked ? "lock.doc.fill" : (item.category?.systemImage ?? "shippingbox.fill"),
+                    tint: iconTint,
+                    symbolSize: 18,
+                    frameSize: 40
+                )
+                Spacer(minLength: 48)
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.displayName(fallback: language.text("patch.locked_project")))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .tracking(-0.15)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+
+                HStack(spacing: 4) {
+                    if isApplied {
+                        Circle()
+                            .fill(AppTheme.success)
+                            .frame(width: 6, height: 6)
+                    }
+                    Text(subtitleText)
+                        .font(.system(size: 9, weight: isApplied ? .bold : .medium))
+                        .foregroundStyle(isApplied ? AppTheme.success : AppTheme.subduedText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
         }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(AppTheme.accent)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(AppTheme.accent.opacity(0.12), in: Capsule())
-            .fixedSize()
-            .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+        .padding(14)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isApplied
+                            ? [Color(red: 0.095, green: 0.165, blue: 0.135), AppTheme.consoleBackground]
+                            : [AppTheme.elevatedBackground, AppTheme.consoleBackground],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay { StudioGlassHighlight(cornerRadius: 22, intensity: 0.9) }
+                .overlay {
+                    if isApplied {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(AppTheme.success.opacity(0.45), lineWidth: 1.2)
+                    } else {
+                        AppCardBorder(cornerRadius: 22)
+                    }
+                }
+                .drawingGroup()
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+        }
     }
 }
 
@@ -741,12 +843,47 @@ struct PatchUnlockView: View {
 }
 
 private struct PatchStorePresentationModifier: ViewModifier {
+    @Environment(\.appLanguage) private var language
     @ObservedObject var store: PatchProjectStore
+
+    private var forceRestorePresented: Binding<Bool> {
+        Binding(
+            get: { store.pendingForceRestore != nil },
+            set: { presented in
+                if !presented {
+                    store.cancelForceRestore()
+                }
+            }
+        )
+    }
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $store.passwordRequest, onDismiss: store.cancelUnlock) { request in
                 PatchUnlockView(store: store, request: request)
+            }
+            .alert(item: $store.alert) { alert in
+                Alert(
+                    title: Text(language.text(alert.titleKey)),
+                    message: Text(alert.message(language: language)),
+                    dismissButton: .default(Text(language.text("common.ok")))
+                )
+            }
+            .confirmationDialog(
+                language.text("patch.restore_changed_title"),
+                isPresented: forceRestorePresented,
+                titleVisibility: .visible
+            ) {
+                Button(language.text("patch.restore_changed_action"), role: .destructive) {
+                    store.confirmForceRestore()
+                }
+                Button(language.text("common.cancel"), role: .cancel) {
+                    store.cancelForceRestore()
+                }
+            } message: {
+                if let pending = store.pendingForceRestore {
+                    Text(pending.message(language: language))
+                }
             }
     }
 }
@@ -771,6 +908,7 @@ private struct PatchProjectDetailView: View {
     @State private var isWorking = false
     @State private var actionAlert: PatchStoreAlert?
     @State private var shareRequest: PatchShareRequest?
+    @State private var inspectedModSkinRule: PatchRule?
 
     private var item: PatchLibraryItem? {
         store.items.first(where: { $0.id == projectID })
@@ -780,6 +918,14 @@ private struct PatchProjectDetailView: View {
         DevicePatchService.latestReceipt(projectID: projectID)
     }
 
+    private var isApplied: Bool {
+        store.isApplied(projectID) || receipt != nil
+    }
+
+    private var isBusyAny: Bool {
+        isWorking || store.isToggling(projectID)
+    }
+
     private var isWorkspaceProject: Bool {
         item?.isWorkspaceSchema ?? false
     }
@@ -787,6 +933,53 @@ private struct PatchProjectDetailView: View {
     var body: some View {
         List {
             if let item, let project = item.project {
+                Section(language.text("projects.quick_toggle_section")) {
+                    HStack(spacing: 12) {
+                        AppRowIcon(
+                            systemName: isApplied ? "checkmark.shield.fill" : "power.circle",
+                            tint: isApplied ? AppTheme.success : AppTheme.accentSoft,
+                            symbolSize: 18,
+                            frameSize: 40
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(language.text(isApplied ? "projects.toggle_on_title" : "projects.toggle_off_title"))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.primary)
+                            Text(language.text("projects.toggle_subtitle"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        if store.isToggling(item.id) {
+                            ProgressView()
+                        } else {
+                            Toggle(
+                                isOn: Binding(
+                                    get: { isApplied },
+                                    set: { enabled in
+                                        store.setEnabled(enabled, for: item)
+                                    }
+                                )
+                            ) {
+                                EmptyView()
+                            }
+                            .labelsHidden()
+                            .tint(AppTheme.success)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                if item.category == .modskin, item.canInspectContents {
+                    ModSkinPreviewSection(
+                        title: item.displayName(fallback: project.name),
+                        project: project,
+                        onInspectRule: { rule in
+                            inspectedModSkinRule = rule
+                        }
+                    )
+                }
+
                 Section(language.text("patch.information")) {
                     if let author = item.displayAuthor {
                         patchInfoRow(
@@ -908,7 +1101,7 @@ private struct PatchProjectDetailView: View {
                     } label: {
                         actionLabel("patch.apply", systemImage: "checkmark.shield.fill")
                     }
-                    .disabled(isWorking || receipt != nil)
+                    .disabled(isBusyAny || receipt != nil)
 
                     if receipt != nil {
                         Button {
@@ -916,20 +1109,20 @@ private struct PatchProjectDetailView: View {
                         } label: {
                             actionLabel("patch.reset", systemImage: "arrow.counterclockwise.circle")
                         }
-                        .disabled(isWorking)
+                        .disabled(isBusyAny)
 
                         Button(role: .destructive) {
                             showRestoreConfirmation = true
                         } label: {
                             actionLabel("patch.restore", systemImage: "arrow.uturn.backward.circle")
                         }
-                        .disabled(isWorking)
+                        .disabled(isBusyAny)
                     }
 
                     Button(action: prepareExport) {
                         actionLabel("patch.export", systemImage: "square.and.arrow.up")
                     }
-                    .disabled(isWorking)
+                    .disabled(isBusyAny)
                 } footer: {
                     Text(language.text("patch.apply_footer"))
                 }
@@ -940,7 +1133,7 @@ private struct PatchProjectDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if isWorking {
+                if isBusyAny {
                     ProgressView()
                 } else if !isWorkspaceProject, item?.canInspectContents == true {
                     Button(language.text("patch.edit")) { showEditor = true }
@@ -1015,6 +1208,9 @@ private struct PatchProjectDetailView: View {
         .sheet(item: $shareRequest) { request in
             PatchActivityView(items: [request.url])
                 .ignoresSafeArea()
+        }
+        .sheet(item: $inspectedModSkinRule) { rule in
+            ModSkinRuleInspectorSheet(rule: rule)
         }
     }
 
@@ -1100,6 +1296,7 @@ private struct PatchProjectDetailView: View {
                 _ = try DevicePatchService.apply(project: project)
                 await MainActor.run {
                     store.reload()
+                    store.refreshActivationStates()
                     isWorking = false
                     actionAlert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.applied_message")
                 }
@@ -1182,6 +1379,7 @@ private struct PatchProjectDetailView: View {
                 if inspection.changedTargets.isEmpty {
                     try DevicePatchService.restore(receipt: receipt)
                     await MainActor.run {
+                        store.refreshActivationStates()
                         isWorking = false
                         actionAlert = PatchStoreAlert(
                             titleKey: "common.done",
@@ -1226,6 +1424,7 @@ private struct PatchProjectDetailView: View {
                     allowChangedTargets: allowChangedTargets
                 )
                 await MainActor.run {
+                    store.refreshActivationStates()
                     isWorking = false
                     actionAlert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.restored_message")
                 }
@@ -1298,6 +1497,331 @@ private struct PatchProjectDetailView: View {
             return error.localizationArgument
         }
         return nil
+    }
+}
+
+private struct ModSkinInspectionSummary {
+    let targetGameLabel: String
+    let characterSlotLabel: String
+    let totalBytesText: String
+    let skinSignature: String
+    let previewImages: [UIImage]
+}
+
+private enum ModSkinInspector {
+    static func summarize(project: PatchProject, language: AppLanguage) -> ModSkinInspectionSummary {
+        let bundles = project.allBundleIdentifiers
+        let targetGameLabel: String
+        if bundles.contains("com.garena.ffvn") {
+            targetGameLabel = "Free Fire VN (com.garena.ffvn)"
+        } else {
+            targetGameLabel = bundles.joined(separator: ", ")
+        }
+
+        let joinedNames = project.rules
+            .map { $0.relativePath + " " + $0.replacementFilename }
+            .joined(separator: " ")
+            .lowercased()
+        let characterSlotLabel: String
+        if joinedNames.contains("character_alok") {
+            characterSlotLabel = language.text("modskin.slot_alok")
+        } else if joinedNames.contains("avatar") {
+            characterSlotLabel = language.text("modskin.slot_avatar")
+        } else {
+            characterSlotLabel = language.text("modskin.slot_generic")
+        }
+
+        let totalBytes = project.rules.reduce(Int64(0)) { $0 + Int64($1.replacementData.count) }
+        let totalBytesText = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+
+        var hasher = SHA256()
+        for rule in project.rules {
+            hasher.update(data: rule.replacementData)
+        }
+        let digest = hasher.finalize()
+        let skinSignature = digest.prefix(4).map { String(format: "%02X", $0) }.joined()
+
+        let previewImages = project.rules.compactMap { UIImage(data: $0.replacementData) }
+
+        return ModSkinInspectionSummary(
+            targetGameLabel: targetGameLabel,
+            characterSlotLabel: characterSlotLabel,
+            totalBytesText: totalBytesText,
+            skinSignature: skinSignature,
+            previewImages: previewImages
+        )
+    }
+
+    static func assetFormatLabel(for data: Data, language: AppLanguage) -> String {
+        if data.starts(with: Data("UnityFS".utf8)) {
+            let headerChunk = data.prefix(64)
+            let rawText = String(decoding: headerChunk, as: UTF8.self)
+            let parts = rawText.split(separator: "\0").map(String.init)
+            let engine = parts.dropFirst(2).first ?? "Unity"
+            return language.text("modskin.format_unity", engine)
+        }
+        if UIImage(data: data) != nil {
+            return language.text("modskin.format_image")
+        }
+        let sizeText = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+        return language.text("modskin.format_binary", sizeText)
+    }
+
+    static func assetShortDescription(for rule: PatchRule, language: AppLanguage) -> String {
+        let lower = rule.replacementFilename.lowercased()
+        if lower.contains("character_alok") {
+            return language.text("modskin.asset_alok")
+        }
+        if lower.contains("optionalab_avatar") {
+            return language.text("modskin.asset_avatar")
+        }
+        return rule.replacementFilename
+    }
+
+    static func extractedStrings(from data: Data, limit: Int = 24) -> [String] {
+        var results: [String] = []
+        var seen = Set<String>()
+        var current: [UInt8] = []
+        let scanSlice = data.prefix(4096)
+
+        func flush() {
+            if current.count >= 4 {
+                let s = String(bytes: current, encoding: .ascii) ?? ""
+                if !s.isEmpty, seen.insert(s).inserted {
+                    results.append(s)
+                }
+            }
+            current.removeAll(keepingCapacity: true)
+        }
+
+        for byte in scanSlice {
+            if (byte >= 48 && byte <= 57)
+                || (byte >= 65 && byte <= 90)
+                || (byte >= 97 && byte <= 122)
+                || byte == 95 || byte == 46 || byte == 45 || byte == 47 {
+                current.append(byte)
+            } else {
+                flush()
+                if results.count >= limit { break }
+            }
+        }
+        flush()
+        return Array(results.prefix(limit))
+    }
+
+    static func hexPreview(from data: Data, byteLimit: Int = 256) -> String {
+        let slice = data.prefix(byteLimit)
+        var lines: [String] = []
+        var offset = 0
+        while offset < slice.count {
+            let end = min(offset + 16, slice.count)
+            let row = slice[offset..<end]
+            let hex = row.map { String(format: "%02X", $0) }.joined(separator: " ")
+                .padding(toLength: 47, withPad: " ", startingAt: 0)
+            let ascii = row.map { (32...126).contains($0) ? String(UnicodeScalar($0)) : "." }.joined()
+            lines.append(String(format: "%04X  ", offset) + hex + "  " + ascii)
+            offset += 16
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+private struct ModSkinPreviewSection: View {
+    @Environment(\.appLanguage) private var language
+    let title: String
+    let project: PatchProject
+    let onInspectRule: (PatchRule) -> Void
+
+    private var summary: ModSkinInspectionSummary {
+        ModSkinInspector.summarize(project: project, language: language)
+    }
+
+    var body: some View {
+        let info = summary
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    AppRowIcon(
+                        systemName: "tshirt.fill",
+                        tint: AppTheme.success,
+                        symbolSize: 19,
+                        frameSize: 44
+                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                        Text(info.characterSlotLabel)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.accentSoft)
+                    }
+                    Spacer(minLength: 4)
+                    Text("#\(info.skinSignature)")
+                        .font(.caption2.monospaced().weight(.bold))
+                        .foregroundStyle(AppTheme.success)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(AppTheme.success.opacity(0.14), in: Capsule())
+                }
+
+                if !info.previewImages.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Array(info.previewImages.enumerated()), id: \.offset) { _, image in
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 112, height: 112)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                        }
+                    }
+                }
+
+                VStack(spacing: 6) {
+                    modSkinMetaRow(label: language.text("modskin.target_game"), value: info.targetGameLabel)
+                    modSkinMetaRow(
+                        label: language.text("modskin.asset_count"),
+                        value: "\(language.text("projects.files_count_short", Int64(project.rules.count))) · \(info.totalBytesText)"
+                    )
+                    modSkinMetaRow(label: language.text("modskin.skin_code"), value: info.skinSignature)
+                }
+                .padding(10)
+                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .padding(.vertical, 4)
+
+            ForEach(project.rules) { rule in
+                Button {
+                    onInspectRule(rule)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "doc.viewfinder")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(AppTheme.info)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ModSkinInspector.assetShortDescription(for: rule, language: language))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(rule.replacementFilename)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Text("\(ModSkinInspector.assetFormatLabel(for: rule.replacementData, language: language)) · \(ByteCountFormatter.string(fromByteCount: Int64(rule.replacementData.count), countStyle: .file))")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.accentSoft)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text(language.text("modskin.section_title"))
+        } footer: {
+            Text(language.text("modskin.section_footer"))
+        }
+    }
+
+    private func modSkinMetaRow(label: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+private struct ModSkinRuleInspectorSheet: View {
+    @Environment(\.appLanguage) private var language
+    @Environment(\.dismiss) private var dismiss
+    let rule: PatchRule
+
+    private var sha256Full: String {
+        SHA256.hash(data: rule.replacementData)
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    private var extractedStrings: [String] {
+        ModSkinInspector.extractedStrings(from: rule.replacementData)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let image = UIImage(data: rule.replacementData) {
+                    Section(language.text("modskin.preview_images")) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 260)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+
+                Section(language.text("modskin.asset_info")) {
+                    LabeledContent(language.text("modskin.asset_type"), value: ModSkinInspector.assetShortDescription(for: rule, language: language))
+                    LabeledContent(language.text("modskin.asset_format"), value: ModSkinInspector.assetFormatLabel(for: rule.replacementData, language: language))
+                    LabeledContent(
+                        language.text("modskin.asset_size"),
+                        value: ByteCountFormatter.string(
+                            fromByteCount: Int64(rule.replacementData.count),
+                            countStyle: .file
+                        )
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(language.text("modskin.target_path"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("\(rule.bundleID)/\(rule.relativePath)")
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("SHA-256")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(sha256Full)
+                            .font(.caption2.monospaced())
+                            .textSelection(.enabled)
+                    }
+                }
+
+                if !extractedStrings.isEmpty {
+                    Section(language.text("modskin.header_strings")) {
+                        Text(extractedStrings.joined(separator: "  ·  "))
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section(language.text("modskin.hex_preview")) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(ModSkinInspector.hexPreview(from: rule.replacementData))
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .navigationTitle(rule.replacementFilename)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(language.text("common.close")) { dismiss() }
+                }
+            }
+        }
     }
 }
 
