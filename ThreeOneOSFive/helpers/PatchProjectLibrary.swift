@@ -4,7 +4,6 @@ enum PatchLibraryCategory: String, CaseIterable, Identifiable {
     case aim
     case esp
     case modskin
-    case menu
 
     var id: String { rawValue }
 
@@ -13,7 +12,6 @@ enum PatchLibraryCategory: String, CaseIterable, Identifiable {
         case .aim: return "AIM"
         case .esp: return "ESP"
         case .modskin: return "MODSKIN"
-        case .menu: return "MENU"
         }
     }
 
@@ -22,7 +20,6 @@ enum PatchLibraryCategory: String, CaseIterable, Identifiable {
         case .aim: return "scope"
         case .esp: return "eye.fill"
         case .modskin: return "sparkles"
-        case .menu: return "slider.horizontal.3"
         }
     }
 }
@@ -89,9 +86,6 @@ enum BundledPatchCatalog {
         }
         let haystack = (item.packageURL.deletingPathExtension().lastPathComponent + " " + (item.project?.name ?? ""))
             .lowercased()
-        if haystack.contains("phucvn exe") || haystack.contains("menu") {
-            return .menu
-        }
         if haystack.contains("modskin") {
             return .modskin
         }
