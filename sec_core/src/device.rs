@@ -6,19 +6,9 @@ use sha2::{Digest, Sha256};
 use std::ffi::{c_void, CString};
 
 #[cfg(target_vendor = "apple")]
+#[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     static kCFBooleanTrue: *const c_void;
-
-    static kSecClass: *const c_void;
-    static kSecClassGenericPassword: *const c_void;
-    static kSecAttrService: *const c_void;
-    static kSecAttrAccount: *const c_void;
-    static kSecAttrAccessible: *const c_void;
-    static kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: *const c_void;
-    static kSecValueData: *const c_void;
-    static kSecReturnData: *const c_void;
-    static kSecMatchLimit: *const c_void;
-    static kSecMatchLimitOne: *const c_void;
 
     fn CFDictionaryCreateMutable(
         allocator: *const c_void,
@@ -30,6 +20,21 @@ extern "C" {
     fn CFDataCreate(alloc: *const c_void, bytes: *const u8, length: isize) -> *const c_void;
     fn CFDataGetLength(the_data: *const c_void) -> isize;
     fn CFDataGetBytePtr(the_data: *const c_void) -> *const u8;
+}
+
+#[cfg(target_vendor = "apple")]
+#[link(name = "Security", kind = "framework")]
+extern "C" {
+    static kSecClass: *const c_void;
+    static kSecClassGenericPassword: *const c_void;
+    static kSecAttrService: *const c_void;
+    static kSecAttrAccount: *const c_void;
+    static kSecAttrAccessible: *const c_void;
+    static kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: *const c_void;
+    static kSecValueData: *const c_void;
+    static kSecReturnData: *const c_void;
+    static kSecMatchLimit: *const c_void;
+    static kSecMatchLimitOne: *const c_void;
 
     fn SecItemCopyMatching(query: *const c_void, result: *mut *const c_void) -> i32;
     fn SecItemAdd(attributes: *const c_void, result: *mut *const c_void) -> i32;

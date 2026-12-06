@@ -11,7 +11,10 @@ pub(crate) mod apple_sys {
         pub fn _dyld_image_count() -> u32;
         pub fn _dyld_get_image_header(image_index: u32) -> *const c_void;
         pub fn _dyld_get_image_name(image_index: u32) -> *const c_char;
+    }
 
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
         pub fn CFBundleGetMainBundle() -> *const c_void;
         pub fn CFBundleGetIdentifier(bundle: *const c_void) -> *const c_void;
         pub fn CFBundleGetValueForInfoDictionaryKey(
