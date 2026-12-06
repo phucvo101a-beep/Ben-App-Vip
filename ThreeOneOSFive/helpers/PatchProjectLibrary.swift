@@ -86,7 +86,7 @@ enum BundledPatchCatalog {
 
         // FFVN — ESP (4 gói)
         ("855F300E-A213-45B6-8A14-D1EFA8D0F7AE", .ffvn, .esp, "ĐỊNH VỊ SÚNG KEO"),
-        ("B8192D12-7013-4420-8073-794D00FB4200", .ffvn, .esp, "CHAMS NHÂN VẬT"),
+        ("39FDB828-E615-4399-AAB7-7635CC4C8ED2", .ffvn, .esp, "CHAMS NHÂN VẬT"),
         ("D23D6C3D-100A-4620-A2FF-0E340A4D2739", .ffvn, .esp, "ĐỊNH VỊ QUẦN ÁO"),
         ("16A78656-EE0A-41F9-B0FA-5F9F44973BBE", .ffvn, .esp, "ANTENA ESP"),
 
@@ -121,7 +121,7 @@ enum BundledPatchCatalog {
 
         // FFTH — ESP (4 gói)
         ("94E62592-83E7-4F75-BAB6-CD02E2B3147A", .ffth, .esp, "ĐỊNH VỊ SÚNG KEO"),
-        ("0CFA6903-CF34-4FD6-B7D4-CDE12291C5D4", .ffth, .esp, "CHAMS NHÂN VẬT"),
+        ("7DEB131B-761D-4DC2-9563-9664249E8D70", .ffth, .esp, "CHAMS NHÂN VẬT"),
         ("805CE88A-0A16-4130-9052-95CEBC80C604", .ffth, .esp, "ĐỊNH VỊ QUẦN ÁO"),
         ("E3706C17-A1BB-4DB8-B99E-C957D0D28FED", .ffth, .esp, "ANTENA ESP"),
 
@@ -190,7 +190,9 @@ enum BundledPatchCatalog {
             "95981D93-AB60-4790-B822-46DBF3CD1060",
             "1348CA81-A252-4D53-92CB-D7807B0AF4A0",
             "A88DFEF4-BC11-48BF-963C-1971A788C520",
-            "01D4D010-F82C-40E4-A8CA-ADBAB3CB9E0B"
+            "01D4D010-F82C-40E4-A8CA-ADBAB3CB9E0B",
+            "B8192D12-7013-4420-8073-794D00FB4200",
+            "0CFA6903-CF34-4FD6-B7D4-CDE12291C5D4"
         ]
         return Set(oldStrings.compactMap { UUID(uuidString: $0) })
     }()
@@ -725,9 +727,6 @@ enum PatchProjectLibrary {
             guard seenFilenames.insert(filename).inserted else { continue }
             let markerURL = seededRoot.appendingPathComponent(filename)
             let markerExists = fileManager.fileExists(atPath: markerURL.path)
-            if markerExists && gameCategory != .ffmax {
-                continue
-            }
             guard let data = try? readPackage(at: bundledURL),
                   let summary = try? PatchPackageCodec.inspect(data) else {
                 continue
