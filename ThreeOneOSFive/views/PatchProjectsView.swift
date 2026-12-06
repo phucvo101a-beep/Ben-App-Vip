@@ -27,10 +27,26 @@ struct PatchProjectsView: View {
     @State private var isImportingWallpapers = false
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
+    @State private var selectedCategory: PatchLibraryCategory? = nil
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
     private var allProjectItems: [PatchLibraryItem] { store.items }
+
+    private func projectItems(for category: PatchLibraryCategory) -> [PatchLibraryItem] {
+        allProjectItems.filter { $0.category == category }
+    }
+
+    private var uncategorizedProjectItems: [PatchLibraryItem] {
+        allProjectItems.filter { $0.category == nil }
+    }
+
+    private var displayedCategories: [PatchLibraryCategory] {
+        if let selectedCategory {
+            return [selectedCategory]
+        }
+        return PatchLibraryCategory.allCases
+    }
 
     private var allWallpaperPackages: [WallpaperStagedPackage] { wallpaperPackages }
 
@@ -79,6 +95,10 @@ struct PatchProjectsView: View {
                 .padding(.top, 15)
                 .padding(.bottom, 9)
 
+                if !allProjectItems.isEmpty {
+                    categoryFilterBar
+                }
+
                 List {
                     if !hasLocalContent && (store.isBusy || isImportingWallpapers) {
                         loadingState
@@ -88,15 +108,40 @@ struct PatchProjectsView: View {
                             .listRowSeparator(.hidden)
                     } else {
                         if !allProjectItems.isEmpty {
-                            Section(language.text("patch.title")) {
-                                ForEach(allProjectItems) { item in
-                                    itemRow(item)
-                                        .listRowBackground(AppTheme.consoleBackground)
-                                        .listRowSeparator(.hidden)
-                                        .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                            ForEach(displayedCategories) { category in
+                                let sectionItems = projectItems(for: category)
+                                if !sectionItems.isEmpty {
+                                    Section {
+                                        ForEach(sectionItems) { item in
+                                            itemRow(item)
+                                                .listRowBackground(AppTheme.consoleBackground)
+                                                .listRowSeparator(.hidden)
+                                                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                                        }
+                                        .onDelete { offsets in
+                                            offsets.map { sectionItems[$0] }.forEach(store.delete)
+                                        }
+                                    } header: {
+                                        categorySectionHeader(
+                                            title: category.title,
+                                            systemImage: category.systemImage,
+                                            count: sectionItems.count
+                                        )
+                                    }
                                 }
-                                .onDelete { offsets in
-                                    offsets.map { allProjectItems[$0] }.forEach(store.delete)
+                            }
+                            if selectedCategory == nil, !uncategorizedProjectItems.isEmpty {
+                                Section("Dự án khác") {
+                                    ForEach(uncategorizedProjectItems) { item in
+                                        itemRow(item)
+                                            .listRowBackground(AppTheme.consoleBackground)
+                                            .listRowSeparator(.hidden)
+                                            .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                                    }
+                                    .onDelete { offsets in
+                                        let custom = uncategorizedProjectItems
+                                        offsets.map { custom[$0] }.forEach(store.delete)
+                                    }
                                 }
                             }
                         }
@@ -411,6 +456,87 @@ struct PatchProjectsView: View {
         return language.text("wallpaper.error.unknown")
     }
 
+    private var categoryFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                categoryChip(
+                    title: "Tất cả",
+                    count: allProjectItems.count,
+                    systemImage: "square.grid.2x2.fill",
+                    isSelected: selectedCategory == nil
+                ) {
+                    selectedCategory = nil
+                }
+
+                ForEach(PatchLibraryCategory.allCases) { category in
+                    categoryChip(
+                        title: category.title,
+                        count: projectItems(for: category).count,
+                        systemImage: category.systemImage,
+                        isSelected: selectedCategory == category
+                    ) {
+                        selectedCategory = category
+                    }
+                }
+            }
+            .padding(.horizontal, AppTheme.pageInset)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private func categoryChip(
+        title: String,
+        count: Int,
+        systemImage: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                Text("\(title) (\(count))")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+            }
+            .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.accent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                isSelected ? AppTheme.accent : AppTheme.elevatedBackground,
+                in: Capsule()
+            )
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        isSelected ? Color.white.opacity(0.6) : Color.white.opacity(0.14),
+                        lineWidth: 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func categorySectionHeader(
+        title: String,
+        systemImage: String,
+        count: Int
+    ) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AppTheme.accentSoft)
+            Text(title)
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                .tracking(0.8)
+                .foregroundStyle(.white)
+            Spacer()
+            Text("\(count)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(AppTheme.subduedText)
+        }
+        .padding(.vertical, 2)
+    }
+
     @ViewBuilder
     private func itemRow(_ item: PatchLibraryItem) -> some View {
         if item.isLocked {
@@ -474,12 +600,12 @@ private struct PatchProjectRow: View {
         HStack(spacing: 12) {
             AppRowIcon(systemName: item.isLocked ? "lock.doc.fill" : "shippingbox.fill")
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.project?.name ?? language.text("patch.locked_project"))
+                Text(item.displayName(fallback: language.text("patch.locked_project")))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 InstalledContentKindBadge(kind: .patch, language: language)
-                if let author = item.project?.author, !author.isEmpty {
+                if let author = item.displayAuthor {
                     Text(language.text("patch.by_author", author))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -513,7 +639,7 @@ private struct PatchProjectRow: View {
             return language.text("patch.private_received")
         }
         return language.text(
-            item.summary.schemaVersion >= 2
+            item.isWorkspaceSchema
                 ? "patch.workspace_items_count"
                 : "patch.rules_count",
             Int64((item.project?.rules.count ?? 0) + (item.project?.directories.count ?? 0))
@@ -655,17 +781,17 @@ private struct PatchProjectDetailView: View {
     }
 
     private var isWorkspaceProject: Bool {
-        (item?.summary.schemaVersion ?? 1) >= 2
+        item?.isWorkspaceSchema ?? false
     }
 
     var body: some View {
         List {
             if let item, let project = item.project {
                 Section(language.text("patch.information")) {
-                    if !project.author.isEmpty {
+                    if let author = item.displayAuthor {
                         patchInfoRow(
                             label: language.text("patch.author"),
-                            value: project.author
+                            value: author
                         )
                     }
                     patchInfoRow(label: language.text("patch.privacy")) {
@@ -810,7 +936,7 @@ private struct PatchProjectDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(item?.project?.name ?? language.text("patch.title"))
+        .navigationTitle(item?.displayName(fallback: language.text("patch.title")) ?? language.text("patch.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -968,7 +1094,7 @@ private struct PatchProjectDetailView: View {
         isWorking = true
         Task.detached(priority: .userInitiated) {
             do {
-                let project = item.summary.schemaVersion >= 2 && item.canInspectContents
+                let project = item.isWorkspaceSchema && item.canInspectContents
                     ? try PatchProjectLibrary.synchronizeWorkspace(item: item)
                     : baseProject
                 _ = try DevicePatchService.apply(project: project)
@@ -1000,7 +1126,7 @@ private struct PatchProjectDetailView: View {
         isWorking = true
         Task.detached(priority: .userInitiated) {
             do {
-                if item.summary.schemaVersion >= 2, item.canInspectContents {
+                if item.isWorkspaceSchema, item.canInspectContents {
                     _ = try PatchProjectLibrary.synchronizeWorkspace(item: item)
                 }
                 await MainActor.run {

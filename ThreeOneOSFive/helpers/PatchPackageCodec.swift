@@ -8,6 +8,14 @@ enum PatchPackageCodec {
     static let latestSchemaVersion = 3
     private static let minimumSchemaVersion = 1
 
+    static func isSupportedReadableSchemaVersion(_ version: Int) -> Bool {
+        (minimumSchemaVersion...latestSchemaVersion).contains(version) || version == 9
+    }
+
+    static func isWorkspaceSchemaVersion(_ version: Int) -> Bool {
+        (2...latestSchemaVersion).contains(version)
+    }
+
     private struct Envelope: Codable {
         let schemaVersion: Int
         let keyAADVersion: Int?
@@ -384,7 +392,7 @@ enum PatchPackageCodec {
         } catch {
             throw PatchPackageError.invalidPasswordOrCorruptedPackage
         }
-        guard (minimumSchemaVersion...latestSchemaVersion).contains(envelope.schemaVersion) else {
+        guard Self.isSupportedReadableSchemaVersion(envelope.schemaVersion) else {
             throw PatchPackageError.unsupportedVersion
         }
         guard envelope.keyFingerprint.count == 32,
@@ -394,7 +402,7 @@ enum PatchPackageCodec {
         }
         if envelope.isPasswordProtected {
             guard envelope.publicContentKey == nil,
-                  (minimumSchemaVersion...latestSchemaVersion).contains(
+                  Self.isSupportedReadableSchemaVersion(
                     envelope.keyAADVersion ?? envelope.schemaVersion
                   ),
                   envelope.kdfSalt?.count == 16,
