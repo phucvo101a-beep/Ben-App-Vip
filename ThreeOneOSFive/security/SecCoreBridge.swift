@@ -96,6 +96,11 @@ final class SecCoreBridge {
     private var fnTamperDetected: FnBool?
     private var fnFreeString: FnFreeStr?
     private var fnFreeBytes: FnFreeBytes?
+    private var fnMenuActivate: FnStrArgRetStr?
+    private var fnMenuHeartbeat: FnNoArgRetStr?
+    private var fnMenuVerifyTicket: FnVerifyTicket?
+    private var fnMenuDecryptV4: FnDecryptV4?
+    private var fnMenuWipeSession: FnVoid?
 
     private init() {
         loadLibraryIfNeeded()
@@ -140,6 +145,11 @@ final class SecCoreBridge {
         fnTamperDetected = resolve(handle, GeneratedSecurityConfig.symTamperDetected, as: FnBool.self)
         fnFreeString = resolve(handle, GeneratedSecurityConfig.symFreeString, as: FnFreeStr.self)
         fnFreeBytes = resolve(handle, GeneratedSecurityConfig.symFreeBytes, as: FnFreeBytes.self)
+        fnMenuActivate = resolve(handle, GeneratedSecurityConfig.symMenuActivate, as: FnStrArgRetStr.self)
+        fnMenuHeartbeat = resolve(handle, GeneratedSecurityConfig.symMenuHeartbeat, as: FnNoArgRetStr.self)
+        fnMenuVerifyTicket = resolve(handle, GeneratedSecurityConfig.symMenuVerifyTicket, as: FnVerifyTicket.self)
+        fnMenuDecryptV4 = resolve(handle, GeneratedSecurityConfig.symMenuDecryptV4, as: FnDecryptV4.self)
+        fnMenuWipeSession = resolve(handle, GeneratedSecurityConfig.symMenuWipeSession, as: FnVoid.self)
     }
 
     private func resolve<T>(_ handle: UnsafeMutableRawPointer, _ symbol: String, as type: T.Type) -> T? {
@@ -187,8 +197,42 @@ final class SecCoreBridge {
     }
 
     func activate(licenseKey: String) -> SecAuthResponse {
+        activateWith(fnActivate, licenseKey: licenseKey)
+    }
+
+    func heartbeat() -> SecAuthResponse {
+        heartbeatWith(fnHeartbeat)
+    }
+
+    func activateMenu(licenseKey: String) -> SecAuthResponse {
+        activateWith(fnMenuActivate, licenseKey: licenseKey)
+    }
+
+    func heartbeatMenu() -> SecAuthResponse {
+        heartbeatWith(fnMenuHeartbeat)
+    }
+
+    func wipeMenuSession() {
         loadLibraryIfNeeded()
-        guard let fn = fnActivate else {
+        fnMenuWipeSession?()
+    }
+
+    func isActiveTicketValid(_ ticket: String) -> Bool {
+        verifyTicketWith(fnVerifyTicket, ticket: ticket)
+    }
+
+    func isMenuTicketValid(_ ticket: String) -> Bool {
+        verifyTicketWith(fnMenuVerifyTicket, ticket: ticket)
+    }
+
+    static func bundleIDHex(forPresetFileName fileName: String) -> String {
+        let digest = SHA256.hash(data: Data(("BUNDLE|" + fileName).utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func activateWith(_ fn: FnStrArgRetStr?, licenseKey: String) -> SecAuthResponse {
+        loadLibraryIfNeeded()
+        guard let fn else {
             return .failure(
                 status: "tampered",
                 code: "TAMPER_DETECTED",
@@ -204,9 +248,9 @@ final class SecCoreBridge {
         return parseResponse(jsonText)
     }
 
-    func heartbeat() -> SecAuthResponse {
+    private func heartbeatWith(_ fn: FnNoArgRetStr?) -> SecAuthResponse {
         loadLibraryIfNeeded()
-        guard let fn = fnHeartbeat else {
+        guard let fn else {
             return .failure(
                 status: "tampered",
                 code: "TAMPER_DETECTED",
@@ -219,14 +263,14 @@ final class SecCoreBridge {
         return parseResponse(jsonText)
     }
 
-    func isActiveTicketValid(_ ticket: String) -> Bool {
+    private func verifyTicketWith(_ verifyFn: FnVerifyTicket?, ticket: String) -> Bool {
         guard !ticket.isEmpty else { return false }
         let seed = GeneratedSecurityConfig.opaqueSeed
         let invariant = ((seed &* seed) &+ seed) & 1
         guard invariant == 0 else { return false }
 
         loadLibraryIfNeeded()
-        guard let verifyFn = fnVerifyTicket, !tamperDetected() else { return false }
+        guard let verifyFn, !tamperDetected() else { return false }
         let code = ticket.withCString { cstr in
             verifyFn(cstr)
         }
@@ -314,7 +358,20 @@ final class SecCoreBridge {
     }
 
     func decryptV4InRAM(assetData: Data, ticket: String) -> SecureBytes? {
-        guard isActiveTicketValid(ticket), assetData.count >= 48 else { return nil }
+        decryptV4With(fnDecryptV4, ticketValidator: isActiveTicketValid, assetData: assetData, ticket: ticket)
+    }
+
+    func decryptMenuV4InRAM(assetData: Data, ticket: String) -> SecureBytes? {
+        decryptV4With(fnMenuDecryptV4, ticketValidator: isMenuTicketValid, assetData: assetData, ticket: ticket)
+    }
+
+    private func decryptV4With(
+        _ fn: FnDecryptV4?,
+        ticketValidator: (String) -> Bool,
+        assetData: Data,
+        ticket: String
+    ) -> SecureBytes? {
+        guard ticketValidator(ticket), assetData.count >= 48 else { return nil }
         let tagA = GeneratedSecurityConfig.v4TagA
         let tagB = GeneratedSecurityConfig.v4TagB
         guard tagA.count == 4, tagB.count == 4 else { return nil }
@@ -325,7 +382,7 @@ final class SecCoreBridge {
         }
 
         loadLibraryIfNeeded()
-        guard let fn = fnDecryptV4 else { return nil }
+        guard let fn else { return nil }
         var outLen = 0
         let outPtr: UnsafeMutablePointer<UInt8>? = assetData.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return nil }

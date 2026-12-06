@@ -130,7 +130,15 @@ impl ExchangeFailure {
     }
 }
 
-fn execute_v3_exchange_flattened(op: &str, license_key: &str) -> Result<String, ExchangeFailure> {
+fn execute_v3_exchange_flattened(
+    slot: sabotage::VaultSlot,
+    op: &str,
+    license_key: &str,
+) -> Result<String, ExchangeFailure> {
+    let scope = match slot {
+        sabotage::VaultSlot::App => "app",
+        sabotage::VaultSlot::Menu => "menu",
+    };
     let seed = secrets::gen::OPAQUE_SEED;
     let opaque_even = ((seed.wrapping_mul(seed)).wrapping_add(seed)) & 1;
     let mut step: u32 = if opaque_even == 0 { 11 } else { 99 };
@@ -159,6 +167,7 @@ fn execute_v3_exchange_flattened(op: &str, license_key: &str) -> Result<String, 
                 pkt_opt = Some(
                     crypto::build_v3_request(
                         op,
+                        scope,
                         &pkg,
                         &ver,
                         &bld,
@@ -202,7 +211,7 @@ fn execute_v3_exchange_flattened(op: &str, license_key: &str) -> Result<String, 
                     .ok_or_else(|| ExchangeFailure::Crypto("Missing packet".to_string()))?;
                 let (decoded, raw_env) = crypto::verify_and_decrypt_v3_response(pkt, &resp_raw)
                     .map_err(|e| {
-                        sabotage::wipe_vault(false);
+                        sabotage::wipe_vault_slot(slot, false);
                         ExchangeFailure::Crypto(e)
                     })?;
                 *resp_raw = String::new();
@@ -210,16 +219,16 @@ fn execute_v3_exchange_flattened(op: &str, license_key: &str) -> Result<String, 
                 let mut ticket = Zeroizing::new(String::new());
                 if op == obfstr!("activate") || op == obfstr!("heartbeat") {
                     if decoded.server_open && !decoded.force_update && decoded.license.valid {
-                        *ticket = sabotage::activate_vault_session(license_key, &decoded)
+                        *ticket = sabotage::activate_vault_session_in(slot, license_key, &decoded)
                             .map_err(|e| {
-                                sabotage::wipe_vault(false);
+                                sabotage::wipe_vault_slot(slot, false);
                                 ExchangeFailure::Crypto(e)
                             })?;
                     } else {
-                        sabotage::wipe_vault(false);
+                        sabotage::wipe_vault_slot(slot, false);
                     }
                 } else if !decoded.server_open || decoded.force_update || decoded.code == "TAMPER_DETECTED" {
-                    sabotage::wipe_vault(false);
+                    sabotage::wipe_vault_slot(slot, false);
                 }
 
                 let out = json!({
@@ -250,21 +259,7 @@ fn execute_v3_exchange_flattened(op: &str, license_key: &str) -> Result<String, 
     }
 }
 
-/// Checks server open/closed status & mandatory force update using encrypted + Ed25519-signed V3 preflight.
-#[no_mangle]
-pub extern "C" fn sec_core_preflight() -> *mut c_char {
-    match execute_v3_exchange_flattened(obfstr!("preflight"), "") {
-        Ok(json_s) => to_c_string(json_s),
-        Err(e) => {
-            sabotage::wipe_vault(false);
-            to_c_string(e.into_error_json(false))
-        }
-    }
-}
-
-/// Authenticates license key against server V3 API, populating masked RAM session + V4 bundle keys.
-#[no_mangle]
-pub unsafe extern "C" fn sec_core_activate(key_cstr: *const c_char) -> *mut c_char {
+unsafe fn activate_for_slot(slot: sabotage::VaultSlot, key_cstr: *const c_char) -> *mut c_char {
     let mut key_owned = if key_cstr.is_null() {
         String::new()
     } else {
@@ -273,10 +268,10 @@ pub unsafe extern "C" fn sec_core_activate(key_cstr: *const c_char) -> *mut c_ch
             .trim()
             .to_string()
     };
-    let res = match execute_v3_exchange_flattened(obfstr!("activate"), &key_owned) {
+    let res = match execute_v3_exchange_flattened(slot, obfstr!("activate"), &key_owned) {
         Ok(json_s) => to_c_string(json_s),
         Err(e) => {
-            sabotage::wipe_vault(false);
+            sabotage::wipe_vault_slot(slot, false);
             to_c_string(e.into_error_json(true))
         }
     };
@@ -284,10 +279,8 @@ pub unsafe extern "C" fn sec_core_activate(key_cstr: *const c_char) -> *mut c_ch
     res
 }
 
-/// Periodic heartbeat re-verifying kill-switch, force-update, and key expiry.
-#[no_mangle]
-pub extern "C" fn sec_core_heartbeat() -> *mut c_char {
-    let Some(saved_key) = sabotage::get_cached_license_key() else {
+fn heartbeat_for_slot(slot: sabotage::VaultSlot) -> *mut c_char {
+    let Some(saved_key) = sabotage::get_cached_license_key_in(slot) else {
         return to_c_string(
             json!({
                 "ok": false,
@@ -298,15 +291,13 @@ pub extern "C" fn sec_core_heartbeat() -> *mut c_char {
             .to_string(),
         );
     };
-    match execute_v3_exchange_flattened(obfstr!("heartbeat"), &saved_key) {
+    match execute_v3_exchange_flattened(slot, obfstr!("heartbeat"), &saved_key) {
         Ok(json_s) => to_c_string(json_s),
         Err(e) => to_c_string(e.into_error_json(false)),
     }
 }
 
-/// Verifies ticket and runtime tamper state, returning magic marker on valid unlocked session.
-#[no_mangle]
-pub unsafe extern "C" fn sec_core_verify_ticket(ticket_cstr: *const c_char) -> i32 {
+unsafe fn verify_ticket_for_slot(slot: sabotage::VaultSlot, ticket_cstr: *const c_char) -> i32 {
     if perform_flattened_tamper_scan(false) != 0 {
         sabotage::mark_tampered_and_terminate();
     }
@@ -314,16 +305,15 @@ pub unsafe extern "C" fn sec_core_verify_ticket(ticket_cstr: *const c_char) -> i
         return 0;
     }
     let ticket = CStr::from_ptr(ticket_cstr).to_string_lossy();
-    if sabotage::verify_ticket_valid(&ticket) {
+    if sabotage::verify_ticket_valid_in(slot, &ticket) {
         TICKET_VALID_MAGIC
     } else {
         0
     }
 }
 
-/// Stream-decrypts a V4 `.3105` container directly in RAM. Returns NULL unless ticket & server keys are valid.
-#[no_mangle]
-pub unsafe extern "C" fn sec_core_decrypt_v4(
+unsafe fn decrypt_v4_for_slot(
+    slot: sabotage::VaultSlot,
     asset_ptr: *const u8,
     asset_len: usize,
     ticket_cstr: *const c_char,
@@ -341,7 +331,7 @@ pub unsafe extern "C" fn sec_core_decrypt_v4(
     let ticket = CStr::from_ptr(ticket_cstr).to_string_lossy();
     let asset_slice = core::slice::from_raw_parts(asset_ptr, asset_len);
 
-    match sabotage::decrypt_v4_asset_in_ram(asset_slice, &ticket) {
+    match sabotage::decrypt_v4_asset_in_ram_in(slot, asset_slice, &ticket) {
         Ok(pt_zero) => {
             let mut boxed = pt_zero.to_vec().into_boxed_slice();
             let ptr = boxed.as_mut_ptr();
@@ -352,6 +342,78 @@ pub unsafe extern "C" fn sec_core_decrypt_v4(
         }
         Err(_) => core::ptr::null_mut(),
     }
+}
+
+/// Checks server open/closed status & mandatory force update using encrypted + Ed25519-signed V3 preflight.
+#[no_mangle]
+pub extern "C" fn sec_core_preflight() -> *mut c_char {
+    match execute_v3_exchange_flattened(sabotage::VaultSlot::App, obfstr!("preflight"), "") {
+        Ok(json_s) => to_c_string(json_s),
+        Err(e) => {
+            sabotage::wipe_vault(false);
+            to_c_string(e.into_error_json(false))
+        }
+    }
+}
+
+/// Authenticates license key against server V3 API, populating masked RAM session + V4 bundle keys.
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_activate(key_cstr: *const c_char) -> *mut c_char {
+    activate_for_slot(sabotage::VaultSlot::App, key_cstr)
+}
+
+/// Periodic heartbeat re-verifying kill-switch, force-update, and key expiry.
+#[no_mangle]
+pub extern "C" fn sec_core_heartbeat() -> *mut c_char {
+    heartbeat_for_slot(sabotage::VaultSlot::App)
+}
+
+/// Verifies ticket and runtime tamper state, returning magic marker on valid unlocked session.
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_verify_ticket(ticket_cstr: *const c_char) -> i32 {
+    verify_ticket_for_slot(sabotage::VaultSlot::App, ticket_cstr)
+}
+
+/// Stream-decrypts a V4 `.3105` container directly in RAM. Returns NULL unless ticket & server keys are valid.
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_decrypt_v4(
+    asset_ptr: *const u8,
+    asset_len: usize,
+    ticket_cstr: *const c_char,
+    out_len: *mut usize,
+) -> *mut u8 {
+    decrypt_v4_for_slot(sabotage::VaultSlot::App, asset_ptr, asset_len, ticket_cstr, out_len)
+}
+
+/// Authenticates dedicated Menu PHUCVN EXE key against server V3 API into isolated MENU_VAULT.
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_menu_activate(key_cstr: *const c_char) -> *mut c_char {
+    activate_for_slot(sabotage::VaultSlot::Menu, key_cstr)
+}
+
+#[no_mangle]
+pub extern "C" fn sec_core_menu_heartbeat() -> *mut c_char {
+    heartbeat_for_slot(sabotage::VaultSlot::Menu)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_menu_verify_ticket(ticket_cstr: *const c_char) -> i32 {
+    verify_ticket_for_slot(sabotage::VaultSlot::Menu, ticket_cstr)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sec_core_menu_decrypt_v4(
+    asset_ptr: *const u8,
+    asset_len: usize,
+    ticket_cstr: *const c_char,
+    out_len: *mut usize,
+) -> *mut u8 {
+    decrypt_v4_for_slot(sabotage::VaultSlot::Menu, asset_ptr, asset_len, ticket_cstr, out_len)
+}
+
+#[no_mangle]
+pub extern "C" fn sec_core_menu_wipe_session() {
+    sabotage::wipe_vault_slot(sabotage::VaultSlot::Menu, false);
 }
 
 #[no_mangle]

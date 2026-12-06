@@ -142,6 +142,7 @@ pub fn now_unix_secs() -> i64 {
 /// Builds signed, AAD-bound V3 encrypted request using ephemeral X25519 ECDH + HKDF-SHA256 + XChaCha20-Poly1305.
 pub fn build_v3_request(
     op: &str,
+    scope: &str,
     pkg: &str,
     ver: &str,
     bld: &str,
@@ -182,6 +183,7 @@ pub fn build_v3_request(
 
     let inner = serde_json::json!({
         "op": op,
+        "scope": scope,
         "key": license_key,
         "pkg": pkg,
         "ver": ver,

@@ -65,13 +65,21 @@ final class SecureBytes {
     }
 }
 
-/// Keychain vault storing ONLY the raw license key string.
-/// Never stores offline unlock booleans or cached tickets.
+/// Keychain vault storing ONLY raw license key strings (never offline unlock flags or cached tickets).
 enum KeychainLicenseVault {
     private static let service = "com.apple.mobile.MobileHouseArrest.license-vault"
     private static let account = "active_license_key"
+    private static let menuAccount = "active_menu_phucvn_exe_key"
 
-    static func saveLicenseKey(_ key: String) {
+    static func saveLicenseKey(_ key: String) { saveKey(key, account: account) }
+    static func loadLicenseKey() -> String? { loadKey(account: account) }
+    static func clearLicenseKey() { clearKey(account: account) }
+
+    static func saveMenuKey(_ key: String) { saveKey(key, account: menuAccount) }
+    static func loadMenuKey() -> String? { loadKey(account: menuAccount) }
+    static func clearMenuKey() { clearKey(account: menuAccount) }
+
+    private static func saveKey(_ key: String, account: String) {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return }
         var mutable = data
@@ -97,7 +105,7 @@ enum KeychainLicenseVault {
         }
     }
 
-    static func loadLicenseKey() -> String? {
+    private static func loadKey(account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -113,7 +121,7 @@ enum KeychainLicenseVault {
         return (key?.isEmpty == false) ? key : nil
     }
 
-    static func clearLicenseKey() {
+    private static func clearKey(account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

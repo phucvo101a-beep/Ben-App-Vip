@@ -705,3 +705,14 @@
 "gate.devices_label" = "기기 수";
 "gate.switch_key_short" = "키 변경";
 "gate.days_short" = "일";
+"menu.section_title" = "PHUCVN EXE";
+"menu.section_subtitle" = "V4 RAM 암호화 메뉴 · ServerKey 동기화";
+"menu.enter_key_title" = "PHUCVN EXE 메뉴 잠금 해제";
+"menu.enter_key_subtitle" = "RAM에서 V4 페이로드를 복호화하려면 전용 PHUCVN EXE 메뉴 키를 입력하세요.";
+"menu.key_placeholder" = "PHUCVN-MENU-...";
+"menu.status_unlocked" = "V4 RAM 복호화됨";
+"menu.status_maintenance" = "메뉴 점검 중";
+"menu.maintenance_badge" = "점검 중";
+"menu.maintenance_blocked" = "이 프리셋은 ServerKey에서 점검 중으로 설정되어 있습니다.";
+"menu.modules_heading" = "PHUCVN EXE 메뉴 모듈";
+"menu.no_custom_files" = "추가한 .3105 메뉴 패키지가 아래에 표시됩니다.";

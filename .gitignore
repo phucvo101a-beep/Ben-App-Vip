@@ -1,0 +1,4 @@
+source menu.zip
+source menu/
+**/__pycache__/
+*.pyc

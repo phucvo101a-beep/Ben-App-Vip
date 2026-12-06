@@ -705,3 +705,14 @@
 "gate.devices_label" = "Devices";
 "gate.switch_key_short" = "Sign Out";
 "gate.days_short" = "d";
+"menu.section_title" = "PHUCVN EXE";
+"menu.section_subtitle" = "V4 RAM-encrypted Menu · ServerKey Synced";
+"menu.enter_key_title" = "Unlock PHUCVN EXE Menu";
+"menu.enter_key_subtitle" = "Enter your dedicated PHUCVN EXE Menu key to decrypt V4 payload in RAM.";
+"menu.key_placeholder" = "PHUCVN-MENU-...";
+"menu.status_unlocked" = "V4 RAM Decrypted";
+"menu.status_maintenance" = "Menu Under Maintenance";
+"menu.maintenance_badge" = "MAINTENANCE";
+"menu.maintenance_blocked" = "This preset is currently under maintenance on ServerKey.";
+"menu.modules_heading" = "PHUCVN EXE Menu Modules";
+"menu.no_custom_files" = "Imported .3105 menu packs will appear below.";

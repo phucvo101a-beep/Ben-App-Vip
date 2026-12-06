@@ -289,7 +289,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         $qty = max(1, min(50, intval($_POST['quantity'] ?? 1)));
         $maxDevices = isset($_POST['max_devices']) ? intval($_POST['max_devices']) : 1;
 
-        // Định dạng prefix theo thời hạn
+        // Định dạng prefix theo thời hạn & gói
         $prefix = 'VIP-';
         if ($duration === '1h') $prefix = '1H-';
         elseif ($duration === '1d') $prefix = '1D-';
@@ -297,11 +297,14 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         elseif ($duration === '30d') $prefix = '30D-';
         elseif ($duration === 'permanent') $prefix = 'LIFE-';
 
+        $isMenuKey = (strtolower($role) === 'menu');
+        $keyBrandPrefix = $isMenuKey ? 'PHUCVN-MENU-' : 'PHUCVN-';
+
         $keys = getKeys();
         $createdKeys = [];
         for ($k = 0; $k < $qty; $k++) {
-            $keyCode = 'PHUCVN-' . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
-            $keys[] = [
+            $keyCode = $keyBrandPrefix . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
+            $recNew = [
                 'key' => $keyCode,
                 'duration' => $duration, // 1h, 1d, 7d, 30d, permanent
                 'role' => $role,
@@ -315,19 +318,24 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
                 'used_at' => null,
                 'created_at' => date('Y-m-d H:i:s')
             ];
+            if ($isMenuKey) {
+                $recNew['menu_name'] = 'PHUCVN EXE';
+            }
+            $keys[] = $recNew;
             $createdKeys[] = $keyCode;
         }
         saveKeys($keys);
         $durName = formatDurationLabel($duration);
         $devName = ($maxDevices === 0) ? 'Không giới hạn thiết bị' : "{$maxDevices} thiết bị";
-        addLog('admin', $actor, "Tạo {$qty} Key bản quyền mới loại {$durName} (Giới hạn: {$devName})");
-        $msg = "Đã tạo thành công {$qty} Key bản quyền loại {$durName} (Giới hạn: {$devName})!";
+        $roleLabel = $isMenuKey ? 'MENU · PHUCVN EXE' : strtoupper($role);
+        addLog('admin', $actor, "Tạo {$qty} Key {$roleLabel} mới loại {$durName} (Giới hạn: {$devName})");
+        $msg = "Đã tạo thành công {$qty} Key {$roleLabel} loại {$durName} (Giới hạn: {$devName})!";
         $_SESSION['newly_created_keys'] = $createdKeys;
         $_SESSION['newly_created_meta'] = [
             'duration' => $durName,
             'devices' => $devName,
             'qty' => $qty,
-            'role' => strtoupper($role)
+            'role' => $roleLabel
         ];
     }
 
@@ -952,8 +960,9 @@ foreach ($allKeys as $k) {
                         <div>
                             <label class="form-label">Gói Bản Quyền</label>
                             <select name="key_role" class="form-select">
-                                <option value="vip">VIP Member (Toàn bộ tính năng)</option>
-                                <option value="member">Thành Viên Thường</option>
+                                <option value="vip">VIP Member (Mở App chính)</option>
+                                <option value="member">Thành Viên Thường (Mở App chính)</option>
+                                <option value="menu">Menu PHUCVN EXE (Key riêng mục Menu PHUCVN EXE)</option>
                             </select>
                         </div>
                         <div>
@@ -1079,6 +1088,14 @@ foreach ($allKeys as $k) {
                             <option value="infinite">♾️ Vô hạn máy</option>
                         </select>
 
+                        <!-- Lọc gói -->
+                        <select id="filterKeyRole" class="form-select" style="width: auto; height: 38px; font-size: 12.5px; padding: 0 12px;" onchange="filterKeys()">
+                            <option value="all">🧩 Tất cả gói Key</option>
+                            <option value="vip">VIP</option>
+                            <option value="member">Member</option>
+                            <option value="menu">Menu PHUCVN EXE</option>
+                        </select>
+
                         <!-- Lọc thời hạn -->
                         <select id="filterKeyDuration" class="form-select" style="width: auto; height: 38px; font-size: 12.5px; padding: 0 12px;" onchange="filterKeys()">
                             <option value="all">⏱️ Tất cả thời hạn</option>
@@ -1147,7 +1164,13 @@ foreach ($allKeys as $k) {
                                             <?= formatDurationLabel($k['duration'] ?? ($k['days'] ?? 30)) ?>
                                         </strong>
                                     </td>
-                                    <td><span class="badge badge-vip"><?= strtoupper($k['role'] ?? 'VIP') ?></span></td>
+                                    <td>
+                                        <?php if (strtolower((string)($k['role'] ?? '')) === 'menu'): ?>
+                                            <span class="badge" style="background: rgba(168,85,247,0.22); color:#e879f9; border: 1px solid rgba(232,121,249,0.35);">MENU · PHUCVN EXE</span>
+                                        <?php else: ?>
+                                            <span class="badge badge-vip"><?= strtoupper($k['role'] ?? 'VIP') ?></span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <?php if ($maxDev === 0): ?>
                                             <span class="badge" style="background: rgba(168,85,247,0.2); color:#c084fc;">
@@ -1906,6 +1929,7 @@ foreach ($allKeys as $k) {
         function filterKeys() {
             var query = (document.getElementById('searchKeyInput')?.value || '').trim().toLowerCase();
             var statusFilter = document.getElementById('filterKeyStatus')?.value || 'all';
+            var roleFilter = document.getElementById('filterKeyRole')?.value || 'all';
             var durationFilter = document.getElementById('filterKeyDuration')?.value || 'all';
             var clearBtn = document.getElementById('clearSearchKeyBtn');
 
@@ -1920,11 +1944,13 @@ foreach ($allKeys as $k) {
                 var key = row.getAttribute('data-key') || '';
                 var hwids = row.getAttribute('data-hwids') || '';
                 var duration = row.getAttribute('data-duration') || '';
+                var role = row.getAttribute('data-role') || '';
                 var status = row.getAttribute('data-status') || '';
                 var textContent = row.textContent.toLowerCase();
 
                 var matchesQuery = !query || key.includes(query) || hwids.includes(query) || textContent.includes(query);
                 var matchesStatus = (statusFilter === 'all') || (status === statusFilter);
+                var matchesRole = (roleFilter === 'all') || (role === roleFilter);
 
                 var matchesDuration = true;
                 if (durationFilter !== 'all') {
@@ -1941,7 +1967,7 @@ foreach ($allKeys as $k) {
                     }
                 }
 
-                if (matchesQuery && matchesStatus && matchesDuration) {
+                if (matchesQuery && matchesStatus && matchesRole && matchesDuration) {
                     row.style.display = '';
                     visibleCount++;
                 } else {

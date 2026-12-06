@@ -192,6 +192,11 @@ enum GeneratedSecurityConfig {{
     static let symTamperDetected: String = {swift_defs["sec_core_tamper_detected"]}
     static let symFreeString: String = {swift_defs["sec_core_free_string"]}
     static let symFreeBytes: String = {swift_defs["sec_core_free_bytes"]}
+    static let symMenuActivate: String = {swift_defs["sec_core_menu_activate"]}
+    static let symMenuHeartbeat: String = {swift_defs["sec_core_menu_heartbeat"]}
+    static let symMenuVerifyTicket: String = {swift_defs["sec_core_menu_verify_ticket"]}
+    static let symMenuDecryptV4: String = {swift_defs["sec_core_menu_decrypt_v4"]}
+    static let symMenuWipeSession: String = {swift_defs["sec_core_menu_wipe_session"]}
 
     @inline(never)
     static func _d(_ encoded: [UInt8], mask: UInt8) -> String {{
@@ -216,6 +221,8 @@ SENSITIVE_LITERALS = [
     "libsec_core.dylib",
     "com.apple.mobile.MobileHouseArrest.license-vault",
     "active_license_key",
+    "active_menu_phucvn_exe_key",
+    "ROLE_MISMATCH",
     "TAMPER_DETECTED",
     "DEVICE_BANNED",
     "SERVER_CLOSED",
@@ -238,6 +245,7 @@ def obfuscate_swift_security_files(root: Path) -> None:
         "SecurityGatePhase": rand_swift_id("_SGP"),
         "SecCoreBridge": rand_swift_id("_SCB"),
         "KeyAuthManager": rand_swift_id("_KAM"),
+        "MenuAuthManager": rand_swift_id("_MAM"),
         "KeyGatekeeperView": rand_swift_id("_KGV"),
         "SecAuthResponse": rand_swift_id("_SAR"),
         "SecLicenseInfo": rand_swift_id("_SLI"),
@@ -252,6 +260,7 @@ def obfuscate_swift_security_files(root: Path) -> None:
         root / "ThreeOneOSFive/views/KeyGatekeeperView.swift",
         root / "ThreeOneOSFive/views/SettingsView.swift",
         root / "ThreeOneOSFive/views/HomeDashboardView.swift",
+        root / "ThreeOneOSFive/views/PatchProjectsView.swift",
         root / "ThreeOneOSFive/App.swift",
     ]
 
@@ -326,6 +335,11 @@ def main() -> int:
         "sec_core_tamper_detected",
         "sec_core_free_string",
         "sec_core_free_bytes",
+        "sec_core_menu_activate",
+        "sec_core_menu_heartbeat",
+        "sec_core_menu_verify_ticket",
+        "sec_core_menu_decrypt_v4",
+        "sec_core_menu_wipe_session",
     ]
     sym_map = {name: rand_sym("_x") for name in sym_names}
 

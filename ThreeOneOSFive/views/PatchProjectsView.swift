@@ -19,6 +19,8 @@ struct PatchProjectsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var draftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var store: PatchProjectStore
+    @EnvironmentObject private var keyAuthManager: KeyAuthManager
+    @EnvironmentObject private var menuAuthManager: MenuAuthManager
     @Namespace private var categoryNamespace
     @State private var showCreate = false
     @State private var showImporter = false
@@ -31,6 +33,9 @@ struct PatchProjectsView: View {
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
     @State private var selectedCategory: PatchLibraryCategory = .aim
+    @State private var menuKeyInput: String = ""
+    @State private var copiedMenuFP: Bool = false
+    @State private var maintenanceFeedback: WallpaperImportFeedback?
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
@@ -108,26 +113,36 @@ struct PatchProjectsView: View {
                         } else if !hasLocalContent {
                             emptyState
                         } else {
-                            if !allProjectItems.isEmpty {
+                            if !allProjectItems.isEmpty || selectedCategory == .menu {
                                 let sectionItems = projectItems(for: selectedCategory)
-                                VStack(alignment: .leading, spacing: 12) {
-                                    categorySectionHeader(
-                                        title: selectedCategory.title,
-                                        systemImage: selectedCategory.systemImage,
-                                        count: sectionItems.count
-                                    )
-                                    LazyVGrid(columns: gridColumns, spacing: 12) {
-                                        ForEach(sectionItems) { item in
-                                            itemCard(item)
+                                if selectedCategory == .menu {
+                                    phucvnExeMenuSection(extraItems: sectionItems)
+                                        .id(selectedCategory)
+                                        .transition(
+                                            reduceMotion
+                                                ? .opacity
+                                                : .opacity.combined(with: .scale(scale: 0.985))
+                                        )
+                                } else {
+                                    VStack(alignment: .leading, spacing: 12) {
+                                        categorySectionHeader(
+                                            title: selectedCategory.title,
+                                            systemImage: selectedCategory.systemImage,
+                                            count: sectionItems.count
+                                        )
+                                        LazyVGrid(columns: gridColumns, spacing: 12) {
+                                            ForEach(sectionItems) { item in
+                                                itemCard(item)
+                                            }
                                         }
                                     }
+                                    .id(selectedCategory)
+                                    .transition(
+                                        reduceMotion
+                                            ? .opacity
+                                            : .opacity.combined(with: .scale(scale: 0.985))
+                                    )
                                 }
-                                .id(selectedCategory)
-                                .transition(
-                                    reduceMotion
-                                        ? .opacity
-                                        : .opacity.combined(with: .scale(scale: 0.985))
-                                )
 
                                 if !uncategorizedProjectItems.isEmpty {
                                     VStack(alignment: .leading, spacing: 12) {
@@ -286,6 +301,13 @@ struct PatchProjectsView: View {
                     }
                 )
                 .ignoresSafeArea()
+            }
+            .alert(item: $maintenanceFeedback) { feedback in
+                Alert(
+                    title: Text(language.text(feedback.titleKey)),
+                    message: Text(feedback.message),
+                    dismissButton: .default(Text(language.text("common.ok")))
+                )
             }
             .alert(item: $wallpaperImportFeedback) { feedback in
                 Alert(
@@ -620,11 +642,12 @@ struct PatchProjectsView: View {
     }
 
     private var categoryFilterBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             ForEach(PatchLibraryCategory.allCases) { category in
+                let chipCount = category == .menu ? (1 + projectItems(for: .menu).count) : projectItems(for: category).count
                 categoryChip(
                     category: category,
-                    count: projectItems(for: category).count,
+                    count: chipCount,
                     isSelected: selectedCategory == category
                 ) {
                     guard selectedCategory != category else { return }
@@ -652,13 +675,13 @@ struct PatchProjectsView: View {
     ) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: category.systemImage)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                     Text(category.title)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .minimumScaleFactor(0.7)
                 }
                 Text(language.text("projects.pack_count_chip", Int64(count)))
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -667,7 +690,7 @@ struct PatchProjectsView: View {
             }
             .foregroundStyle(isSelected ? AppTheme.pageBackground : AppTheme.accent)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 5)
             .padding(.vertical, 8)
             .background {
                 if isSelected {
@@ -702,13 +725,264 @@ struct PatchProjectsView: View {
         }
     }
 
+    private func presetStatus(for item: PatchLibraryItem) -> SecPresetStatus? {
+        let bid = SecCoreBridge.bundleIDHex(forPresetFileName: item.packageURL.lastPathComponent)
+        return keyAuthManager.presetStatuses[bid]
+    }
+
+    @ViewBuilder
+    private func phucvnExeMenuSection(extraItems: [PatchLibraryItem]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            categorySectionHeader(
+                title: language.text("menu.section_title"),
+                systemImage: "slider.horizontal.3",
+                count: 1 + extraItems.count
+            )
+
+            StudioPanel(padding: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        AppRowIcon(
+                            systemName: menuAuthManager.isUnlocked ? "cpu.fill" : "lock.shield.fill",
+                            tint: menuAuthManager.maintenanceMessage != nil
+                                ? AppTheme.warning
+                                : (menuAuthManager.isUnlocked ? AppTheme.success : AppTheme.accent),
+                            symbolSize: 20,
+                            frameSize: 44
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(language.text("menu.section_title"))
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(language.text("menu.section_subtitle"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(AppTheme.subduedText)
+                        }
+                        Spacer(minLength: 6)
+                        if menuAuthManager.isUnlocked {
+                            AppStatusPill(title: language.text("menu.status_unlocked"), tint: AppTheme.success, systemName: "lock.open.fill")
+                        } else if menuAuthManager.maintenanceMessage != nil {
+                            AppStatusPill(title: language.text("menu.maintenance_badge"), tint: AppTheme.warning, systemName: "wrench.and.screwdriver.fill")
+                        }
+                    }
+
+                    if let maintMsg = menuAuthManager.maintenanceMessage {
+                        Text(maintMsg)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.warning)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        Button {
+                            menuAuthManager.retry()
+                        } label: {
+                            Text(language.text("gate.retry_button"))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(AppTheme.pageBackground)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(AppPressableStyle())
+                    } else if menuAuthManager.isUnlocked, let manifest = menuAuthManager.manifest, let lic = menuAuthManager.licenseInfo {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(lic.keyMasked.isEmpty ? "—" : lic.keyMasked)
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Button {
+                                    menuAuthManager.logout()
+                                } label: {
+                                    Text(language.text("gate.switch_key_short"))
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundStyle(AppTheme.danger)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(AppTheme.danger.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(AppPressableStyle())
+                            }
+                            HStack {
+                                Text("\(language.text("gate.remaining_time_label")): ")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(AppTheme.subduedText)
+                                Text(menuAuthManager.formattedRemainingTime(language: language))
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(AppTheme.success)
+                                    .monospacedDigit()
+                                Spacer()
+                                if lic.maxDevices > 0 {
+                                    Text("\(lic.usedDevices)/\(lic.maxDevices)")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(AppTheme.accentSoft)
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .background(AppTheme.elevatedBackground.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        Text(language.text("menu.modules_heading"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .tracking(0.6)
+                            .foregroundStyle(AppTheme.accentSoft)
+
+                        VStack(spacing: 8) {
+                            ForEach(manifest.modules) { mod in
+                                let isModOn = menuAuthManager.isModuleEnabled(mod.id)
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(mod.title)
+                                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                                .foregroundStyle(.white)
+                                            Text(mod.category)
+                                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                                .foregroundStyle(AppTheme.accent)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(AppTheme.accent.opacity(0.14), in: Capsule())
+                                        }
+                                        Text(mod.detail)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(AppTheme.subduedText)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Toggle("", isOn: Binding(
+                                        get: { isModOn },
+                                        set: { menuAuthManager.setModuleEnabled($0, moduleID: mod.id) }
+                                    ))
+                                    .labelsHidden()
+                                    .tint(AppTheme.success)
+                                }
+                                .padding(12)
+                                .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(language.text("menu.enter_key_title"))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                            Text(language.text("menu.enter_key_subtitle"))
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.subduedText)
+
+                            if case .requiresKey(let errMsg) = menuAuthManager.phase, let errMsg, !errMsg.isEmpty {
+                                Text(errMsg)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(AppTheme.danger)
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(AppTheme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+
+                            HStack(spacing: 8) {
+                                TextField(language.text("menu.key_placeholder"), text: $menuKeyInput)
+                                    .textInputAutocapitalization(.characters)
+                                    .autocorrectionDisabled()
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(AppTheme.hairline, lineWidth: 1)
+                                    }
+                                Button {
+                                    if let clip = UIPasteboard.general.string {
+                                        menuKeyInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    }
+                                } label: {
+                                    Text(language.text("gate.paste_key"))
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(AppTheme.accentSoft)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 11)
+                                        .background(AppTheme.elevatedBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(AppPressableStyle())
+                            }
+
+                            Button {
+                                menuAuthManager.submitKey(menuKeyInput)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if menuAuthManager.isSubmitting {
+                                        ProgressView().tint(AppTheme.pageBackground)
+                                    }
+                                    Text(language.text("gate.activate_button"))
+                                        .font(.subheadline.weight(.bold))
+                                }
+                                .foregroundStyle(AppTheme.pageBackground)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(
+                                    menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting
+                                        ? AppTheme.accent.opacity(0.45)
+                                        : AppTheme.accent,
+                                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                )
+                            }
+                            .buttonStyle(AppPressableStyle())
+                            .disabled(menuKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || menuAuthManager.isSubmitting)
+
+                            if !keyAuthManager.deviceFP.isEmpty {
+                                HStack {
+                                    Text("\(language.text("gate.device_id_label")): \(keyAuthManager.deviceFP)")
+                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(AppTheme.subduedText)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button {
+                                        UIPasteboard.general.string = keyAuthManager.deviceFP
+                                        copiedMenuFP = true
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                            copiedMenuFP = false
+                                        }
+                                    } label: {
+                                        Image(systemName: copiedMenuFP ? "checkmark" : "doc.on.doc")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(copiedMenuFP ? AppTheme.success : AppTheme.accentSoft)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !extraItems.isEmpty {
+                LazyVGrid(columns: gridColumns, spacing: 12) {
+                    ForEach(extraItems) { item in
+                        itemCard(item)
+                    }
+                }
+            } else {
+                Text(language.text("menu.no_custom_files"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.subduedText)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+
     @ViewBuilder
     private func itemCard(_ item: PatchLibraryItem) -> some View {
+        let pStatus = presetStatus(for: item)
+        let isMaintenance = (pStatus?.status == "maintenance")
+        let maintenanceMsg = (pStatus?.message.isEmpty == false)
+            ? pStatus!.message
+            : language.text("menu.maintenance_blocked")
         if item.isLocked {
             Button { store.requestUnlock(for: item) } label: {
                 PatchProjectGridCard(
                     item: item,
                     isApplied: false,
+                    isMaintenance: isMaintenance,
                     language: language
                 )
             }
@@ -725,11 +999,12 @@ struct PatchProjectsView: View {
                 NavigationLink {
                     PatchProjectDetailView(store: store, projectID: item.id)
                 } label: {
-                    PatchProjectGridCard(
-                        item: item,
-                        isApplied: store.isApplied(item.id),
-                        language: language
-                    )
+                PatchProjectGridCard(
+                    item: item,
+                    isApplied: store.isApplied(item.id),
+                    isMaintenance: isMaintenance,
+                    language: language
+                )
                 }
                 .buttonStyle(AppPressableStyle())
 
@@ -742,7 +1017,14 @@ struct PatchProjectsView: View {
                             : "projects.toggle_enable_hint"
                     )
                 ) { enabled in
-                    store.setEnabled(enabled, for: item)
+                    if isMaintenance && enabled {
+                        maintenanceFeedback = WallpaperImportFeedback(
+                            titleKey: "menu.maintenance_badge",
+                            message: maintenanceMsg
+                        )
+                    } else {
+                        store.setEnabled(enabled, for: item)
+                    }
                 }
                 .padding(6)
             }
@@ -798,19 +1080,25 @@ private struct WallpaperImportFeedback: Identifiable {
 private struct PatchProjectGridCard: View {
     let item: PatchLibraryItem
     let isApplied: Bool
+    let isMaintenance: Bool
     let language: AppLanguage
 
     private var iconTint: Color {
+        if isMaintenance { return AppTheme.warning }
         if isApplied { return AppTheme.success }
         switch item.category {
         case .aim: return AppTheme.accent
         case .esp: return AppTheme.info
         case .modskin: return AppTheme.accentSoft
+        case .menu: return AppTheme.accent
         case nil: return AppTheme.accent
         }
     }
 
     private var subtitleText: String {
+        if isMaintenance {
+            return language.text("menu.maintenance_badge")
+        }
         if isApplied {
             return language.text("projects.active_with_author", item.displayAuthor ?? AppBrand.author)
         }

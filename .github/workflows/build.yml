@@ -184,6 +184,13 @@ jobs:
 
           python3 "$STAGING/scripts/obfuscate_build.py" "${OBF_ARGS[@]}"
 
+          MENU_ARGS=(--out "$STAGING/ThreeOneOSFive/BundledMenus/PHUCVN_EXE.v4")
+          if [ -z "${SEC_BUNDLE_MASTER_KEY:-}" ]; then
+            echo "::warning::Missing SEC_BUNDLE_MASTER_KEY — sealing PHUCVN_EXE.v4 in --non-strict mode."
+            MENU_ARGS+=(--non-strict)
+          fi
+          python3 "$STAGING/scripts/gen_v4_menu.py" "${MENU_ARGS[@]}"
+
           export IPHONEOS_DEPLOYMENT_TARGET=16.0
           cargo build \
             --release \
@@ -407,7 +414,7 @@ jobs:
           fi
 
           /usr/bin/unzip -l "$IPA" | grep -E \
-            'Payload/3105\.app/(Info\.plist|3105|Frameworks/libsec_core\.dylib|_CodeSignature/CodeResources)$'
+            'Payload/3105\.app/(Info\.plist|3105|PHUCVN_EXE\.v4|Frameworks/libsec_core\.dylib|_CodeSignature/CodeResources)$'
 
           echo "IPA verification successful."
 

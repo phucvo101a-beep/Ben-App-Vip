@@ -1,5 +1,52 @@
 import SwiftUI
 
+enum GateTimeFormatter {
+    static func format(remainingSeconds: Int64, isPermanent: Bool, language: AppLanguage) -> String {
+        if isPermanent {
+            return language.text("gate.permanent_label")
+        }
+        let secs = max(0, remainingSeconds)
+        let days = secs / 86_400
+        let hours = (secs % 86_400) / 3_600
+        let mins = (secs % 3_600) / 60
+        let remSecs = secs % 60
+        let clock = String(format: "%02d:%02d:%02d", Int(hours), Int(mins), Int(remSecs))
+        if days > 0 {
+            return "\(days) \(language.text("gate.days_short")) · \(clock)"
+        }
+        return clock
+    }
+}
+
+struct MenuModuleSpec: Identifiable, Codable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    let category: String
+    let defaultEnabled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, detail, category
+        case defaultEnabled = "default_enabled"
+    }
+}
+
+struct MenuV4Manifest: Codable, Equatable {
+    let schema: Int
+    let menuName: String
+    let presetFile: String
+    let targetGame: String
+    let version: String
+    let modules: [MenuModuleSpec]
+
+    enum CodingKeys: String, CodingKey {
+        case schema, version, modules
+        case menuName = "menu_name"
+        case presetFile = "preset_file"
+        case targetGame = "target_game"
+    }
+}
+
 enum SecurityGatePhase: Equatable {
     case checking
     case connectionError(String)
@@ -73,19 +120,11 @@ final class KeyAuthManager: ObservableObject {
     }
 
     func formattedRemainingTime(language: AppLanguage) -> String {
-        if licenseInfo?.isPermanent == true {
-            return language.text("gate.permanent_label")
-        }
-        let secs = max(0, remainingSeconds)
-        let days = secs / 86_400
-        let hours = (secs % 86_400) / 3_600
-        let mins = (secs % 3_600) / 60
-        let remSecs = secs % 60
-        let clock = String(format: "%02d:%02d:%02d", Int(hours), Int(mins), Int(remSecs))
-        if days > 0 {
-            return "\(days) \(language.text("gate.days_short")) · \(clock)"
-        }
-        return clock
+        GateTimeFormatter.format(
+            remainingSeconds: remainingSeconds,
+            isPermanent: licenseInfo?.isPermanent == true,
+            language: language
+        )
     }
 
     private func bootstrap() {
@@ -637,5 +676,241 @@ struct KeyGatekeeperView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+@MainActor
+final class MenuAuthManager: ObservableObject {
+    @Published var phase: SecurityGatePhase = .requiresKey(message: nil)
+    @Published var licenseInfo: SecLicenseInfo?
+    @Published var remainingSeconds: Int64 = 0
+    @Published var isSubmitting: Bool = false
+    @Published var maintenanceMessage: String?
+    @Published var manifest: MenuV4Manifest?
+    @Published var enabledModuleIDs: Set<String> = []
+
+    static let menuPresetFileName = "PHUCVN EXE.v4"
+    private static let v4ResourceName = "PHUCVN_EXE"
+    private static let v4ResourceExtension = "v4"
+
+    private var heartbeatTask: Task<Void, Never>?
+    private var countdownTask: Task<Void, Never>?
+    private var started = false
+    private var lastForegroundHeartbeatAt: Date = .distantPast
+
+    var isUnlocked: Bool {
+        if case .unlocked(let ticket) = phase {
+            return manifest != nil && SecCoreBridge.shared.isMenuTicketValid(ticket)
+        }
+        return false
+    }
+
+    func formattedRemainingTime(language: AppLanguage) -> String {
+        GateTimeFormatter.format(
+            remainingSeconds: remainingSeconds,
+            isPermanent: licenseInfo?.isPermanent == true,
+            language: language
+        )
+    }
+
+    func isModuleEnabled(_ moduleID: String) -> Bool {
+        enabledModuleIDs.contains(moduleID)
+    }
+
+    func setModuleEnabled(_ enabled: Bool, moduleID: String) {
+        guard isUnlocked, maintenanceMessage == nil else { return }
+        if enabled {
+            enabledModuleIDs.insert(moduleID)
+        } else {
+            enabledModuleIDs.remove(moduleID)
+        }
+    }
+
+    func startIfNeeded() {
+        guard !started else { return }
+        started = true
+        if let saved = KeychainLicenseVault.loadMenuKey(), !saved.isEmpty {
+            isSubmitting = true
+            Task { await performMenuActivation(key: saved, isAuto: true) }
+        }
+    }
+
+    func retry() {
+        if let saved = KeychainLicenseVault.loadMenuKey(), !saved.isEmpty {
+            isSubmitting = true
+            Task { await performMenuActivation(key: saved, isAuto: true) }
+        } else {
+            maintenanceMessage = nil
+            phase = .requiresKey(message: nil)
+        }
+    }
+
+    func handleForegroundReturn() {
+        guard started else {
+            startIfNeeded()
+            return
+        }
+        guard case .unlocked(let ticket) = phase else { return }
+        if !SecCoreBridge.shared.isMenuTicketValid(ticket) {
+            lockAndWipe(message: nil)
+            return
+        }
+        if Date().timeIntervalSince(lastForegroundHeartbeatAt) >= 15 {
+            Task { await performMenuHeartbeat() }
+        }
+    }
+
+    func submitKey(_ rawKey: String) {
+        let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isSubmitting else { return }
+        isSubmitting = true
+        maintenanceMessage = nil
+        Task { await performMenuActivation(key: trimmed, isAuto: false) }
+    }
+
+    func logout() {
+        KeychainLicenseVault.clearMenuKey()
+        lockAndWipe(message: nil)
+    }
+
+    private func performMenuActivation(key: String, isAuto: Bool) async {
+        defer { isSubmitting = false }
+        let resp = await Task.detached(priority: .userInitiated) {
+            SecCoreBridge.shared.activateMenu(licenseKey: key)
+        }.value
+
+        applyMenuResponse(resp, submittedKey: key, isAuto: isAuto)
+    }
+
+    private func performMenuHeartbeat() async {
+        guard case .unlocked(let ticket) = phase else { return }
+        if !SecCoreBridge.shared.isMenuTicketValid(ticket) {
+            lockAndWipe(message: nil)
+            return
+        }
+        let resp = await Task.detached(priority: .utility) {
+            SecCoreBridge.shared.heartbeatMenu()
+        }.value
+        lastForegroundHeartbeatAt = Date()
+        if !resp.ok {
+            if resp.status == "tampered" || resp.code == "TAMPER_DETECTED" || resp.code == "NO_SESSION" {
+                lockAndWipe(message: resp.message.isEmpty ? nil : resp.message)
+            }
+            return
+        }
+        applyMenuResponse(resp, submittedKey: nil, isAuto: true)
+    }
+
+    private func applyMenuResponse(_ resp: SecAuthResponse, submittedKey: String?, isAuto: Bool) {
+        if !resp.ok {
+            if isAuto && resp.status != "network_error" && resp.status != "crypto_error" {
+                KeychainLicenseVault.clearMenuKey()
+            }
+            lockAndWipe(message: resp.message.isEmpty ? nil : resp.message)
+            return
+        }
+        guard SecCoreBridge.shared.verifyEnvelopeEd25519(response: resp) else {
+            lockAndWipe(message: "Server signature verification failed.")
+            return
+        }
+        let menuBID = SecCoreBridge.bundleIDHex(forPresetFileName: Self.menuPresetFileName)
+        if let menuStatus = resp.presetStatuses[menuBID], menuStatus.status == "maintenance" {
+            maintenanceMessage = menuStatus.message.isEmpty
+                ? "Menu PHUCVN EXE đang tạm bảo trì trên ServerKey."
+                : menuStatus.message
+            lockAndWipe(message: maintenanceMessage, preserveMaintenance: true)
+            return
+        }
+        maintenanceMessage = nil
+
+        let authorized = resp.status == "ok"
+            && resp.serverOpen
+            && !resp.forceUpdate
+            && (resp.license?.valid == true)
+            && !resp.ticket.isEmpty
+            && SecCoreBridge.shared.isMenuTicketValid(resp.ticket)
+
+        guard authorized, let decodedManifest = decryptBundledMenuManifest(ticket: resp.ticket) else {
+            if isAuto {
+                KeychainLicenseVault.clearMenuKey()
+            }
+            let fallbackMsg = resp.message.isEmpty
+                ? "Không thể giải mã V4 container PHUCVN EXE trên RAM."
+                : resp.message
+            lockAndWipe(message: fallbackMsg)
+            return
+        }
+
+        if let submittedKey, !submittedKey.isEmpty {
+            KeychainLicenseVault.saveMenuKey(submittedKey)
+        }
+        licenseInfo = resp.license
+        remainingSeconds = max(0, resp.license?.remainingSeconds ?? 0)
+        manifest = decodedManifest
+        if enabledModuleIDs.isEmpty {
+            enabledModuleIDs = Set(decodedManifest.modules.filter(\.defaultEnabled).map(\.id))
+        }
+        phase = .unlocked(ticket: resp.ticket)
+        lastForegroundHeartbeatAt = Date()
+        startTimers()
+    }
+
+    private func decryptBundledMenuManifest(ticket: String) -> MenuV4Manifest? {
+        guard let v4URL = Bundle.main.url(
+            forResource: Self.v4ResourceName,
+            withExtension: Self.v4ResourceExtension
+        ), let rawData = try? Data(contentsOf: v4URL), !rawData.isEmpty else {
+            return nil
+        }
+        guard let securePT = SecCoreBridge.shared.decryptMenuV4InRAM(assetData: rawData, ticket: ticket) else {
+            return nil
+        }
+        defer { securePT.wipe() }
+        var jsonCopy = securePT.toDataCopy()
+        defer { secureWipeData(&jsonCopy) }
+        return try? JSONDecoder().decode(MenuV4Manifest.self, from: jsonCopy)
+    }
+
+    private func lockAndWipe(message: String?, preserveMaintenance: Bool = false) {
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+        countdownTask?.cancel()
+        countdownTask = nil
+        SecCoreBridge.shared.wipeMenuSession()
+        licenseInfo = nil
+        remainingSeconds = 0
+        manifest = nil
+        enabledModuleIDs = []
+        if !preserveMaintenance {
+            maintenanceMessage = nil
+        }
+        phase = .requiresKey(message: message)
+    }
+
+    private func startTimers() {
+        heartbeatTask?.cancel()
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+                guard !Task.isCancelled, let self else { break }
+                await self.performMenuHeartbeat()
+            }
+        }
+        countdownTask?.cancel()
+        countdownTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self else { break }
+                guard case .unlocked = self.phase else { break }
+                if self.licenseInfo?.isPermanent == true { continue }
+                if self.remainingSeconds > 0 {
+                    self.remainingSeconds -= 1
+                } else if self.licenseInfo != nil {
+                    KeychainLicenseVault.clearMenuKey()
+                    self.lockAndWipe(message: nil)
+                    break
+                }
+            }
+        }
     }
 }

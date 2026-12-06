@@ -4,6 +4,7 @@ import SwiftUI
 struct ThreeOneOSFiveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var keyAuthManager = KeyAuthManager()
+    @StateObject private var menuAuthManager = MenuAuthManager()
     @StateObject private var languageStore = LanguageSettingsStore()
     @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator()
@@ -26,6 +27,7 @@ struct ThreeOneOSFiveApp: App {
                         ContentView()
                             .environmentObject(appState)
                             .environmentObject(keyAuthManager)
+                            .environmentObject(menuAuthManager)
                             .environmentObject(languageStore)
                             .environmentObject(patchDraftCoordinator)
                             .environmentObject(fileOperationCoordinator)
@@ -55,6 +57,7 @@ struct ThreeOneOSFiveApp: App {
                         }
                     }
                     .onAppear {
+                        menuAuthManager.startIfNeeded()
                         if !showOnboarding {
                             appState.detectSupport()
                         }
@@ -62,6 +65,7 @@ struct ThreeOneOSFiveApp: App {
                     .onChange(of: scenePhase) { phase in
                         if phase == .active {
                             keyAuthManager.handleForegroundReturn()
+                            menuAuthManager.handleForegroundReturn()
                             if !showOnboarding {
                                 appState.detectSupport()
                             }

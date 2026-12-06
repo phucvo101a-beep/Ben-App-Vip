@@ -66,18 +66,34 @@ impl ProtectedVault {
     }
 }
 
-static VAULT: Mutex<Option<ProtectedVault>> = Mutex::new(None);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum VaultSlot {
+    App,
+    Menu,
+}
 
-fn with_vault<R, F: FnOnce(&mut ProtectedVault) -> R>(f: F) -> R {
-    let mut guard = VAULT.lock().unwrap_or_else(|e| e.into_inner());
+static VAULT: Mutex<Option<ProtectedVault>> = Mutex::new(None);
+static MENU_VAULT: Mutex<Option<ProtectedVault>> = Mutex::new(None);
+
+fn with_vault_in<R, F: FnOnce(&mut ProtectedVault) -> R>(slot: VaultSlot, f: F) -> R {
+    let target = match slot {
+        VaultSlot::App => &VAULT,
+        VaultSlot::Menu => &MENU_VAULT,
+    };
+    let mut guard = target.lock().unwrap_or_else(|e| e.into_inner());
     let vault = guard.get_or_insert_with(ProtectedVault::default);
     f(vault)
+}
+
+fn with_vault<R, F: FnOnce(&mut ProtectedVault) -> R>(f: F) -> R {
+    with_vault_in(VaultSlot::App, f)
 }
 
 #[inline(never)]
 pub fn mark_tampered_and_terminate() -> ! {
     RUNTIME_INTEGRITY_WORD.store(TAMPER_COMPROMISED_MARKER, Ordering::SeqCst);
     wipe_vault(true);
+    wipe_vault_slot(VaultSlot::Menu, true);
     #[cfg(target_vendor = "apple")]
     {
         unsafe {
@@ -94,12 +110,13 @@ pub fn is_runtime_tamper_latched() -> bool {
     if word != TAMPER_CLEAN_MARKER {
         return true;
     }
-    with_vault(|v| v.tamper_latched)
+    with_vault_in(VaultSlot::App, |v| v.tamper_latched)
+        || with_vault_in(VaultSlot::Menu, |v| v.tamper_latched)
 }
 
-/// Immediately wipes all server-issued keys, bundle keys, and license tokens from RAM.
-pub fn wipe_vault(latch_tamper: bool) {
-    with_vault(|v| {
+/// Immediately wipes all server-issued keys, bundle keys, and license tokens from a specific RAM vault slot.
+pub fn wipe_vault_slot(slot: VaultSlot, latch_tamper: bool) {
+    with_vault_in(slot, |v| {
         v.wipe();
         if latch_tamper {
             v.tamper_latched = true;
@@ -107,8 +124,14 @@ pub fn wipe_vault(latch_tamper: bool) {
     });
 }
 
+/// Immediately wipes all server-issued keys, bundle keys, and license tokens from the primary RAM vault.
+pub fn wipe_vault(latch_tamper: bool) {
+    wipe_vault_slot(VaultSlot::App, latch_tamper);
+}
+
 /// Populates RAM vault strictly from verified server response; fails closed if any field missing.
-pub fn activate_vault_session(
+pub fn activate_vault_session_in(
+    slot: VaultSlot,
     license_key: &str,
     payload: &DecryptedV3Payload,
 ) -> Result<String, String> {
@@ -116,18 +139,18 @@ pub fn activate_vault_session(
         return Err(obfstr!("Integrity compromised").to_string());
     }
     if !payload.server_open || payload.force_update || !payload.license.valid {
-        wipe_vault(false);
+        wipe_vault_slot(slot, false);
         return Err(obfstr!("Server denied authorization").to_string());
     }
     let Some(eph_hex) = payload.ephemeral_session_key.as_ref() else {
-        wipe_vault(false);
+        wipe_vault_slot(slot, false);
         return Err(obfstr!("Missing ephemeral session key").to_string());
     };
     let eph_raw = Zeroizing::new(
         hex::decode(eph_hex.trim()).map_err(|_| obfstr!("Bad session key").to_string())?,
     );
     if eph_raw.len() != 32 {
-        wipe_vault(false);
+        wipe_vault_slot(slot, false);
         return Err(obfstr!("Invalid session key len").to_string());
     }
 
@@ -165,7 +188,7 @@ pub fn activate_vault_session(
         }
     }
 
-    with_vault(|v| {
+    with_vault_in(slot, |v| {
         v.wipe();
         v.ram_pad.copy_from_slice(pad.as_ref());
         for ((ek, ts), ((&e, &t), &p)) in v
@@ -188,8 +211,15 @@ pub fn activate_vault_session(
     Ok(full_ticket)
 }
 
-pub fn get_cached_license_key() -> Option<Zeroizing<String>> {
-    with_vault(|v| {
+pub fn activate_vault_session(
+    license_key: &str,
+    payload: &DecryptedV3Payload,
+) -> Result<String, String> {
+    activate_vault_session_in(VaultSlot::App, license_key, payload)
+}
+
+pub fn get_cached_license_key_in(slot: VaultSlot) -> Option<Zeroizing<String>> {
+    with_vault_in(slot, |v| {
         if v.saved_license_key.is_empty() {
             None
         } else {
@@ -198,8 +228,12 @@ pub fn get_cached_license_key() -> Option<Zeroizing<String>> {
     })
 }
 
+pub fn get_cached_license_key() -> Option<Zeroizing<String>> {
+    get_cached_license_key_in(VaultSlot::App)
+}
+
 /// Verifies runtime session ticket in constant time and ensures license hasn't expired.
-pub fn verify_ticket_valid(ticket: &str) -> bool {
+pub fn verify_ticket_valid_in(slot: VaultSlot, ticket: &str) -> bool {
     if is_runtime_tamper_latched() || ticket.is_empty() {
         return false;
     }
@@ -215,7 +249,7 @@ pub fn verify_ticket_valid(ticket: &str) -> bool {
         return false;
     };
 
-    with_vault(|v| {
+    with_vault_in(slot, |v| {
         if !v.active || v.tamper_latched {
             return false;
         }
@@ -237,9 +271,17 @@ pub fn verify_ticket_valid(ticket: &str) -> bool {
     })
 }
 
-/// Stream-decrypts a V4 `.3105` container directly in RAM using masked server-issued bundle_key.
-pub fn decrypt_v4_asset_in_ram(asset_bytes: &[u8], ticket: &str) -> Result<Zeroizing<Vec<u8>>, String> {
-    if !verify_ticket_valid(ticket) {
+pub fn verify_ticket_valid(ticket: &str) -> bool {
+    verify_ticket_valid_in(VaultSlot::App, ticket)
+}
+
+/// Stream-decrypts a V4 `.3105`/`.v4` container directly in RAM using masked server-issued bundle_key.
+pub fn decrypt_v4_asset_in_ram_in(
+    slot: VaultSlot,
+    asset_bytes: &[u8],
+    ticket: &str,
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    if !verify_ticket_valid_in(slot, ticket) {
         return Err(obfstr!("Unauthorized session ticket").to_string());
     }
 
@@ -267,7 +309,7 @@ pub fn decrypt_v4_asset_in_ram(asset_bytes: &[u8], ticket: &str) -> Result<Zeroi
     base_nonce.copy_from_slice(&asset_bytes[24..48]);
 
     // Unmask bundle key onto stack inside Zeroizing wrapper
-    let unmasked_bundle_key = with_vault(|v| -> Result<Zeroizing<[u8; 32]>, String> {
+    let unmasked_bundle_key = with_vault_in(slot, |v| -> Result<Zeroizing<[u8; 32]>, String> {
         if !v.active || v.tamper_latched {
             return Err(obfstr!("Vault inactive").to_string());
         }
@@ -329,4 +371,8 @@ pub fn decrypt_v4_asset_in_ram(asset_bytes: &[u8], ticket: &str) -> Result<Zeroi
     }
 
     Ok(plaintext_total)
+}
+
+pub fn decrypt_v4_asset_in_ram(asset_bytes: &[u8], ticket: &str) -> Result<Zeroizing<Vec<u8>>, String> {
+    decrypt_v4_asset_in_ram_in(VaultSlot::App, asset_bytes, ticket)
 }

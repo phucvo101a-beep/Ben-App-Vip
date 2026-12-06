@@ -75,6 +75,8 @@ struct ModSkin3DPart: Identifiable {
     let submeshes: [ModSkinSubMesh]
     let minY: Float
     let maxY: Float
+    let maxAbsX: Float
+    let usedHeadFallback: Bool
 
     var triangleCount: Int {
         submeshes.reduce(0) { $0 + ($1.indices.count / 3) }
@@ -454,11 +456,13 @@ enum ModSkin3DLoader {
 
                 var finalPositions = decodedMesh.positions
                 var finalNormals = decodedMesh.normals
-                if category == .top || category == .accessory {
+                let hasOutstretchedArms = finalPositions.contains { abs($0.x) > 0.58 && $0.y >= 0.72 && $0.y <= 1.48 }
+                if hasOutstretchedArms {
                     relaxBindPoseArms(positions: &finalPositions, normals: &finalNormals)
                 }
 
                 let ys = finalPositions.map(\.y)
+                let maxAbsX = finalPositions.reduce(Float(0)) { max($0, abs($1.x)) }
                 let part = ModSkin3DPart(
                     id: "\(category.rawValue)-\(meshPID)",
                     category: category,
@@ -468,11 +472,45 @@ enum ModSkin3DLoader {
                     uvs: decodedMesh.uvs,
                     submeshes: resolvedSubmeshes,
                     minY: ys.min() ?? 0,
-                    maxY: ys.max() ?? 1
+                    maxY: ys.max() ?? 1,
+                    maxAbsX: maxAbsX,
+                    usedHeadFallback: decodedMesh.usedHeadFallback
                 )
                 builtParts.append(part)
                 break
             }
+        }
+
+        // Suppress dummy Alok base meshes when a modder replaces the full character or full suit inside another slot
+        // (e.g. full-body Spider-Man/Captain inside Hair, or full-body suit inside Accessory).
+        if let fullCharPart = builtParts.first(where: { part in
+            (part.category == .hair || part.category == .accessory)
+                && part.minY <= 0.15
+                && part.maxY >= 1.45
+                && part.maxAbsX >= 0.72
+                && part.positions.count >= 2500
+        }) {
+            builtParts.removeAll { $0.id != fullCharPart.id }
+        } else if let fullSuitPart = builtParts.first(where: { part in
+            part.category == .accessory
+                && part.minY <= 0.15
+                && part.maxY >= 1.25
+                && part.maxAbsX >= 0.72
+                && part.positions.count >= 2500
+        }) {
+            builtParts.removeAll { part in
+                part.id != fullSuitPart.id && (part.category == .top || part.category == .bottom || part.category == .shoe)
+            }
+        }
+
+        let hasCustomHeadCover = builtParts.contains { part in
+            (part.category == .hair || part.category == .accessory)
+                && part.positions.count >= 2000
+                && part.minY <= 1.40
+                && part.maxY >= 1.55
+        }
+        if hasCustomHeadCover {
+            builtParts.removeAll { $0.category == .head && $0.usedHeadFallback }
         }
 
         guard !builtParts.isEmpty else {
@@ -537,18 +575,28 @@ enum ModSkin3DLoader {
     }
 
     private static func relaxBindPoseArms(positions: inout [SIMD3<Float>], normals: inout [SIMD3<Float>]) {
-        // Free Fire UMAMeshAssets export tops in a wide A-pose (|x| up to ~1.07m).
-        // Smoothly fold and scale arm extension beyond each shoulder pivot into a natural standing silhouette.
-        let shoulderX: Float = 0.185
-        let shoulderY: Float = 1.285
-        let transitionSpan: Float = 0.14
-        let maxCompress: Float = 0.24
-        let maxDownAngle: Float = 0.52
+        // Free Fire UMAMeshAssets export meshes in wide A-pose (|x| up to ~1.14m).
+        // Estimate the shoulder pivot from the deltoid region and fold arms downward into a natural standing lobby stance.
+        var shoulderYSum: Float = 0
+        var shoulderCount: Int = 0
+        for p in positions {
+            let ax = abs(p.x)
+            if ax >= 0.16 && ax <= 0.28 && p.y >= 1.05 && p.y <= 1.42 {
+                shoulderYSum += p.y
+                shoulderCount += 1
+            }
+        }
+        let detectedShoulderY = shoulderCount > 0 ? (shoulderYSum / Float(shoulderCount)) : 1.24
+        let shoulderY = min(1.32, max(1.16, detectedShoulderY))
+        let shoulderX: Float = 0.165
+        let transitionSpan: Float = 0.08
+        let maxCompress: Float = 0.18
+        let maxDownAngle: Float = 0.78
 
         for i in positions.indices {
             let p = positions[i]
             let ax = abs(p.x)
-            guard ax > shoulderX, p.y >= 0.72, p.y <= 1.44 else { continue }
+            guard ax > shoulderX, p.y >= 0.72, p.y <= 1.48 else { continue }
             let t = min(1.0, (ax - shoulderX) / transitionSpan)
             let sign: Float = p.x >= 0 ? 1.0 : -1.0
             let px = sign * shoulderX
@@ -576,6 +624,7 @@ enum ModSkin3DLoader {
         let uvs: [SIMD2<Float>]
         let submeshIndices: [[UInt16]]
         let rawVertPrefix: Data
+        let usedHeadFallback: Bool
     }
 
     private static func decodeUMAMeshAsset(
@@ -657,10 +706,12 @@ enum ModSkin3DLoader {
         }
 
         // Many Free Fire ModSkin packages clear Head trianglesArray while leaving the exact 636 StreamerGuy vertices intact.
+        var usedHeadFallback = false
         let totalIndices = submeshIndices.reduce(0) { $0 + $1.count }
         if totalIndices == 0, category == .head, vertexCount == 636,
            let fallbackData = streamerGuyHeadTrianglesData {
             submeshIndices = [decodeTriangleIndicesBE(fallbackData, vertexCount: vertexCount)]
+            usedHeadFallback = true
         }
 
         return DecodedMeshRaw(
@@ -669,7 +720,8 @@ enum ModSkin3DLoader {
             normals: normals,
             uvs: uvs,
             submeshIndices: submeshIndices,
-            rawVertPrefix: Data(optVerts.prefix(64))
+            rawVertPrefix: Data(optVerts.prefix(64)),
+            usedHeadFallback: usedHeadFallback
         )
     }
 

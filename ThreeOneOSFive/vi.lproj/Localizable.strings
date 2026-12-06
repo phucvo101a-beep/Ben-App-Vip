@@ -710,3 +710,14 @@
 "gate.devices_label" = "Thiết bị";
 "gate.switch_key_short" = "Đổi Key";
 "gate.days_short" = "ngày";
+"menu.section_title" = "PHUCVN EXE";
+"menu.section_subtitle" = "Menu cao cấp mã hóa V4 trên RAM · Đồng bộ ServerKey";
+"menu.enter_key_title" = "Mở khóa Menu PHUCVN EXE";
+"menu.enter_key_subtitle" = "Nhập Key Menu PHUCVN EXE riêng để giải mã dữ liệu V4 trong RAM.";
+"menu.key_placeholder" = "PHUCVN-MENU-...";
+"menu.status_unlocked" = "V4 RAM Đã giải mã";
+"menu.status_maintenance" = "Menu đang bảo trì";
+"menu.maintenance_badge" = "BẢO TRÌ";
+"menu.maintenance_blocked" = "Tính năng này hiện đang bảo trì trên ServerKey.";
+"menu.modules_heading" = "Tính năng Menu PHUCVN EXE";
+"menu.no_custom_files" = "Tệp .3105 thuộc Menu bạn nhập thêm sẽ hiển thị ở bên dưới.";
