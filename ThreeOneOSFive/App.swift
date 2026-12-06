@@ -118,6 +118,7 @@ class AppState: ObservableObject {
                 build: AppInfo.osBuild
             ) {
                 exploitStatus = .success(method: "worse_query")
+                WQWarmupAccess()
             }
             return
         }

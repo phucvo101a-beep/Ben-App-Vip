@@ -10,6 +10,6 @@ cleanup() {
 trap cleanup EXIT
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun --sdk macosx clang -fobjc-arc -fmodules -fmodules-cache-path="$OUT/modules-macos" -isysroot "$SDK" \
-    -Wall -Wextra -Werror -I. tests/WQAppsSupportTests.m \
+    -Wall -Wextra -Werror -I. WQLocalization.m tests/WQAppsSupportTests.m \
     -framework Foundation -o "$BINARY"
 "$BINARY"

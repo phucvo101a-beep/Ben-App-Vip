@@ -1267,7 +1267,10 @@ struct FileBrowserView: View {
     }
 
     private func load() {
-        let shouldGrant = !hasGranted && ContainerAccessPolicy.shouldRequestGrant(isRoot: isRoot)
+        let shouldGrant = !hasGranted && (
+            ContainerAccessPolicy.shouldRequestGrant(isRoot: isRoot)
+                || ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
+        )
         hasGranted = true
         isLoadingEntries = true
         let path = currentPath

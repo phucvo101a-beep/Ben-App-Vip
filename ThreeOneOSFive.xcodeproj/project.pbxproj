@@ -71,6 +71,11 @@
 		3105A211 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3105A031; };
 		3105P002 /* BundledPatches in Resources */ = {isa = PBXBuildFile; fileRef = 3105P001; };
 		3105P004 /* OriginalFiles in Resources */ = {isa = PBXBuildFile; fileRef = 3105P003; };
+		3105N200 /* threeone_lzma.c in Sources */ = {isa = PBXBuildFile; fileRef = 3105N100; };
+		3105N201 /* threeone_pvrtc.c in Sources */ = {isa = PBXBuildFile; fileRef = 3105N102; };
+		3105N202 /* ModSkin3DLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105N104; };
+		3105N203 /* ModSkin3DPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105N105; };
+		3105Q200 /* wq_worse_query.m in Sources */ = {isa = PBXBuildFile; fileRef = 3105Q101; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -155,6 +160,15 @@
 		3105A124 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
 		3105P001 /* BundledPatches */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BundledPatches; sourceTree = "<group>"; };
 		3105P003 /* OriginalFiles */ = {isa = PBXFileReference; lastKnownFileType = folder; path = OriginalFiles; sourceTree = "<group>"; };
+		3105N100 /* threeone_lzma.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = threeone_lzma.c; sourceTree = "<group>"; };
+		3105N101 /* threeone_lzma.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = threeone_lzma.h; sourceTree = "<group>"; };
+		3105N102 /* threeone_pvrtc.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = threeone_pvrtc.c; sourceTree = "<group>"; };
+		3105N103 /* threeone_pvrtc.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = threeone_pvrtc.h; sourceTree = "<group>"; };
+		3105N104 /* ModSkin3DLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModSkin3DLoader.swift; sourceTree = "<group>"; };
+		3105N105 /* ModSkin3DPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModSkin3DPreviewView.swift; sourceTree = "<group>"; };
+		3105Q100 /* wq_worse_query.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = wq_worse_query.h; sourceTree = "<group>"; };
+		3105Q101 /* wq_worse_query.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = wq_worse_query.m; sourceTree = "<group>"; };
+		3105Q102 /* ThreeOneOSFive.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ThreeOneOSFive.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +194,7 @@
 			isa = PBXGroup;
 			children = (
 				3105A050 /* ThreeOneOSFive-Bridging-Header.h */,
+				3105Q102 /* ThreeOneOSFive.entitlements */,
 				3105A060 /* Info.plist */,
 				3105A020 /* App.swift */,
 				3105A021 /* ContentView.swift */,
@@ -208,10 +223,16 @@
 			children = (
 				3105A029 /* bad_query.c */,
 				3105A040 /* bad_query.h */,
+				3105Q101 /* wq_worse_query.m */,
+				3105Q100 /* wq_worse_query.h */,
 				3105A030 /* mcm_bridge.m */,
 				3105A041 /* mcm_bridge.h */,
 				3105F100 /* wallpaper_zip.c */,
 				3105F101 /* wallpaper_zip.h */,
+				3105N100 /* threeone_lzma.c */,
+				3105N101 /* threeone_lzma.h */,
+				3105N102 /* threeone_pvrtc.c */,
+				3105N103 /* threeone_pvrtc.h */,
 			);
 			path = exploit;
 			sourceTree = "<group>";
@@ -234,6 +255,7 @@
 				3105F106 /* WallpaperLabView.swift */,
 				3105F108 /* OnboardingView.swift */,
 				3105M101 /* HomeDashboardView.swift */,
+				3105N105 /* ModSkin3DPreviewView.swift */,
 			);
 			path = views;
 			sourceTree = "<group>";
@@ -259,6 +281,7 @@
 				3105B118 /* DevicePatchService.swift */,
 				3105B119 /* PatchProjectLibrary.swift */,
 				3105B120 /* PatchProjectStore.swift */,
+				3105N104 /* ModSkin3DLoader.swift */,
 				3105G103 /* PatchWorkspaceService.swift */,
 				3105H100 /* AppTabNavigationState.swift */,
 				3105C100 /* PatchDraftService.swift */,
@@ -419,6 +442,11 @@
 				3105I201,
 				3105K200,
 				3105M201,
+				3105N200,
+				3105N201,
+				3105N202,
+				3105N203,
+				3105Q200,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -443,7 +471,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_ENTITLEMENTS = ThreeOneOSFive/ThreeOneOSFive.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -477,7 +505,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_ENTITLEMENTS = ThreeOneOSFive/ThreeOneOSFive.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;

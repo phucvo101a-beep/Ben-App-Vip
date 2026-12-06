@@ -43,7 +43,15 @@ enum LimitedCleanerService {
         containerURL: URL,
         rootValidator: ContainerRootValidator
     ) throws -> LimitedCleanerUsage {
-        try withValidatedRootDescriptor(containerURL, rootValidator: rootValidator) { rootDescriptor in
+        ContainerStore.ensurePathChainAccess(
+            from: containerURL,
+            to: containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
+        )
+        ContainerStore.ensurePathChainAccess(
+            from: containerURL,
+            to: containerURL.appendingPathComponent("tmp", isDirectory: true)
+        )
+        return try withValidatedRootDescriptor(containerURL, rootValidator: rootValidator) { rootDescriptor in
             let cache = scanAllowedDirectory(
                 components: ["Library", "Caches"],
                 rootDescriptor: rootDescriptor
@@ -69,6 +77,8 @@ enum LimitedCleanerService {
 
         try withValidatedRootDescriptor(containerURL, rootValidator: rootValidator) { rootDescriptor in
             for components in [["Library", "Caches"], ["tmp"]] {
+                let targetDir = components.reduce(containerURL) { $0.appendingPathComponent($1, isDirectory: true) }
+                ContainerStore.ensurePathChainAccess(from: containerURL, to: targetDir)
                 guard let directoryDescriptor = openDirectory(
                     components: components,
                     relativeTo: rootDescriptor

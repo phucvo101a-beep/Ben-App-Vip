@@ -18,6 +18,17 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// The language picked in WQ Files' Settings is stored under this key. Its
+// table is loaded directly, so the choice doesn't depend on iOS applying
+// AppleLanguages at launch: an app run inside another app's process
+// (LiveContainer) starts in the host's language whatever it stored (#77).
+extern NSString *const WQLanguageDefaultsKey;
+
+// The language whose table WQLocalized reads: the picked one when the app
+// ships it, otherwise the one iOS launched the app in. Fixed at first use;
+// a new pick applies at the next start.
+NSString *WQLanguageInUse(void);
+
 NSString *WQLocalized(NSString *key);
 NSString *_Nullable WQLocalizedNullable(NSString *_Nullable text);
 NSString *WQLocalizedFormat(NSString *key, ...) NS_FORMAT_FUNCTION(1, 2);

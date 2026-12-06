@@ -95,6 +95,35 @@ int main(void)
             NSString *copiedShape = WQAppsSupportTreeSignature(specialDst, NO, &exists, &error);
             WQCheck(specialShape && [specialShape isEqualToString:copiedShape] && omitted == 2);
 
+            // An App Group folder: its metadata file (iOS's own, which iOS
+            // won't let anyone create) is never copied, and emptying the
+            // folder for a restore leaves it in place.
+            NSString *groupSrc = [base stringByAppendingPathComponent:@"group-src"];
+            NSString *groupDst = [base stringByAppendingPathComponent:@"group-dst"];
+            NSString *metadata = @".com.apple.mobile_container_manager.metadata.plist";
+            WQCheck([fm createDirectoryAtPath:[groupSrc stringByAppendingPathComponent:@"Library"]
+                  withIntermediateDirectories:YES attributes:nil error:nil]);
+            Put([groupSrc stringByAppendingPathComponent:metadata], @"identity");
+            Put([groupSrc stringByAppendingPathComponent:@"ChatStorage.sqlite"], @"chats");
+            Put([groupSrc stringByAppendingPathComponent:@"Library/prefs"], @"prefs");
+            WQCheck(wq_copy_contents(groupSrc, groupDst, &error));
+            WQCheck(![fm fileExistsAtPath:[groupDst stringByAppendingPathComponent:metadata]]);
+            WQCheck([fm fileExistsAtPath:[groupDst stringByAppendingPathComponent:@"ChatStorage.sqlite"]]);
+            WQCheck([WQAppsSupportTreeSignature(groupSrc, NO, &exists, &error)
+                     isEqualToString:WQAppsSupportTreeSignature(groupDst, NO, &exists, &error)]);
+            unsigned long long freed = 0;
+            WQCheck(wq_purge_contents_keeping_metadata(groupSrc, &freed));
+            NSArray *left = [fm contentsOfDirectoryAtPath:groupSrc error:nil];
+            WQCheck([left isEqualToArray:@[metadata]]);
+            // Restoring into it: the backup's files go back next to it.
+            WQCheck(wq_copy_contents(groupDst, groupSrc, &error));
+            WQCheck([[NSString stringWithContentsOfFile:[groupSrc stringByAppendingPathComponent:metadata]
+                                               encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"identity"]);
+            WQCheck([fm fileExistsAtPath:[groupSrc stringByAppendingPathComponent:@"Library/prefs"]]);
+            // The ordinary purge still empties everything.
+            WQCheck(wq_purge_contents(groupSrc, &freed));
+            WQCheck([fm contentsOfDirectoryAtPath:groupSrc error:nil].count == 0);
+
             // A copy failure must not leave a published destination.
             NSString *missing = [base stringByAppendingPathComponent:@"missing"];
             WQCheck(!wq_copy_contents(missing, [base stringByAppendingPathComponent:@"never"], &error));

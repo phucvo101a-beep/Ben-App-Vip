@@ -49,6 +49,13 @@ const CGFloat kWQDeviceStripHeight = 46;
 
 // A small centered strip with the WQ Files version and the device/iOS line,
 // for a table header.
+BOOL wq_tab_bar_covers_prompt(UIViewController *vc)
+{
+    return vc.tabBarController != nil &&
+           vc.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+           vc.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular;
+}
+
 UIView *wq_device_header(CGFloat width)
 {
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, kWQDeviceStripHeight + 16)];
@@ -564,7 +571,17 @@ void wq_reload_visible_rows(UITableView *tableView)
 {
     if (!tableView.window || tableView.isEditing) return;
     NSArray<NSIndexPath *> *rows = tableView.indexPathsForVisibleRows;
-    if (rows.count) [tableView reloadRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationNone];
+    if (!rows.count) return;
+    // Reloading rows throws when the list no longer has the rows the table
+    // last showed (a filter or rescan changed it meanwhile): reload it all.
+    id<UITableViewDataSource> source = tableView.dataSource;
+    NSInteger sections = [source respondsToSelector:@selector(numberOfSectionsInTableView:)]
+        ? [source numberOfSectionsInTableView:tableView] : 1;
+    BOOL same = sections == tableView.numberOfSections;
+    for (NSInteger s = 0; same && s < sections; s++)
+        same = [source tableView:tableView numberOfRowsInSection:s] == [tableView numberOfRowsInSection:s];
+    if (!same) { [tableView reloadData]; return; }
+    [tableView reloadRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationNone];
 }
 
 // Rounded app icon for a bundle id, cached. Falls back to the closest parent
@@ -742,6 +759,13 @@ UIAlertAction *wq_alert_action(NSString *title, UIAlertActionStyle style, void (
     return [UIAlertAction actionWithTitle:WQLocalized(title) style:style handler:handler];
 }
 
+UIViewController *wq_presentation_host(UIViewController *host)
+{
+    UIViewController *presented = host.presentedViewController;
+    if ([presented isKindOfClass:UISearchController.class] && !presented.isBeingDismissed) return presented;
+    return host;
+}
+
 static void wq_alert_attempt(UIViewController *host, NSString *title, NSString *message, int retries)
 {
     if (!host || !host.isViewLoaded || !host.view.window) return;
@@ -749,8 +773,11 @@ static void wq_alert_attempt(UIViewController *host, NSString *title, NSString *
     if (scene && scene.activationState != UISceneActivationStateForegroundActive) return;
     UINavigationController *nav = host.navigationController;
     if (nav && nav.topViewController != host) return;
-    if (host.presentedViewController && !host.presentedViewController.isBeingDismissed) return;
-    UIViewController *presented = host.presentedViewController;
+    // With the search field active, present over the search (otherwise the
+    // message was dropped because the host already presents it).
+    UIViewController *presenter = wq_presentation_host(host);
+    if (presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed) return;
+    UIViewController *presented = presenter.presentedViewController;
     if (presented) {
         // A result can arrive while a sheet is still closing (an import that
         // fails right after the Files sheet returns, issue #72). Presenting
@@ -769,7 +796,7 @@ static void wq_alert_attempt(UIViewController *host, NSString *title, NSString *
     }
     UIAlertController *alert = wq_alert_controller(title, message, UIAlertControllerStyleAlert);
     [alert addAction:wq_alert_action(@"OK", UIAlertActionStyleDefault, nil)];
-    [host presentViewController:alert animated:YES completion:nil];
+    [presenter presentViewController:alert animated:YES completion:nil];
 }
 
 void wq_alert(UIViewController *host, NSString *title, NSString *message)

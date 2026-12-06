@@ -1512,6 +1512,13 @@ NSString *wq_group_id_for_container(NSString *path)
     }
 }
 
+NSDictionary<NSString *, NSString *> *wq_ls_group_folders(void)
+{
+    @synchronized (wq_ls_lock()) {
+        return [gLSGroupIDs copy] ?: @{};
+    }
+}
+
 NSArray<NSString *> *wq_ls_bundle_containers(void)
 {
     @synchronized (wq_ls_lock()) {

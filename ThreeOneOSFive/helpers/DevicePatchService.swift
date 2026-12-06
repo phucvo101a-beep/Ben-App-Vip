@@ -120,18 +120,35 @@ enum DevicePatchService {
         project.allBundleIdentifiers
     }
 
+    private static func resolveContainerURL(for bundleID: String) throws -> URL {
+        guard let path = ContainerStore.resolveAppContainerPath(bundleID: bundleID),
+              ContainerStore.isApplicationContainerPath(path) else {
+            let version = AppInfo.versionTuple
+            let needsWorseQuery = ExploitSupportPolicy.supportsWorseQuery(
+                major: version.major,
+                minor: version.minor,
+                patch: version.patch,
+                build: AppInfo.osBuild
+            )
+            if needsWorseQuery,
+               !KernelExploit.hasSandboxAccess(),
+               !WQHasAppGroup(),
+               !WQWorseQueryProbeSampleAppAccess() {
+                throw PatchPackageError.missingAppGroupEntitlement
+            }
+            throw PatchPackageError.targetAppUnavailable(bundleID)
+        }
+        _ = ContainerStore.grantContainerAccess(path)
+        return PatchPathValidator.canonicalFileURL(URL(fileURLWithPath: path, isDirectory: true))
+    }
+
     private static func withResolvedContainers<T>(
         bundleIDs: [String],
         operation: ([String: URL]) throws -> T
     ) throws -> T {
         var roots: [String: URL] = [:]
-
         for bundleID in bundleIDs {
-            guard let path = ContainerStore.resolveAppContainerPath(bundleID: bundleID),
-                  ContainerStore.isApplicationContainerPath(path) else {
-                throw PatchPackageError.targetAppUnavailable(bundleID)
-            }
-            roots[bundleID] = PatchPathValidator.canonicalFileURL(URL(fileURLWithPath: path, isDirectory: true))
+            roots[bundleID] = try resolveContainerURL(for: bundleID)
         }
         return try operation(roots)
     }
@@ -154,23 +171,9 @@ enum DevicePatchService {
 
         let bundleIDs = Array(Set(files.map(\.bundleID)))
         var roots: [String: URL] = [:]
-        var grants: [Int64] = []
-        defer {
-            for handle in grants where handle >= 0 {
-                bad_query_release(handle)
-            }
-        }
 
         for bundleID in bundleIDs {
-            guard let path = ContainerStore.resolveAppContainerPath(bundleID: bundleID),
-                  ContainerStore.isApplicationContainerPath(path) else {
-                throw PatchPackageError.targetAppUnavailable(bundleID)
-            }
-            let grant = ContainerStore.grantContainerAccess(path)
-            if grant >= 0 {
-                grants.append(grant)
-            }
-            roots[bundleID] = PatchPathValidator.canonicalFileURL(URL(fileURLWithPath: path, isDirectory: true))
+            roots[bundleID] = try resolveContainerURL(for: bundleID)
         }
 
         // Clear any active patch receipts targeting these paths so toggles stay consistent.
@@ -201,10 +204,12 @@ enum DevicePatchService {
                 relativePath: file.relativePath,
                 containerRoot: root
             )
+            ContainerStore.ensurePathChainAccess(from: root, to: target)
             let parent = target.deletingLastPathComponent()
             if !fileManager.fileExists(atPath: parent.path) {
                 try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
             }
+            ContainerStore.ensurePathChainAccess(from: root, to: target)
             if fileManager.fileExists(atPath: target.path) {
                 let values = try target.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
                 guard values.isSymbolicLink != true, values.isDirectory != true else {
@@ -220,22 +225,11 @@ enum DevicePatchService {
         to target: URL,
         fileManager: FileManager
     ) throws {
-        let staging = target.deletingLastPathComponent()
-            .appendingPathComponent(".3105-orig-\(UUID().uuidString)")
-        var attributes: [FileAttributeKey: Any] = [:]
-        if let current = try? fileManager.attributesOfItem(atPath: target.path) {
-            if let permissions = current[.posixPermissions] { attributes[.posixPermissions] = permissions }
-            if let protection = current[.protectionKey] { attributes[.protectionKey] = protection }
-        }
-        guard fileManager.createFile(atPath: staging.path, contents: data, attributes: attributes) else {
-            throw PatchPackageError.applyFailed
-        }
-        defer { try? fileManager.removeItem(at: staging) }
-        let handle = try FileHandle(forWritingTo: staging)
-        try handle.synchronize()
-        try handle.close()
-        guard rename(staging.path, target.path) == 0 else {
-            throw PatchPackageError.applyFailed
-        }
+        try PatchTransaction.writeDataSafely(
+            data,
+            to: target,
+            preservingExistingAttributes: true,
+            fileManager: fileManager
+        )
     }
 }

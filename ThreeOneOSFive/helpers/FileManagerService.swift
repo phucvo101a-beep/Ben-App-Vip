@@ -175,6 +175,7 @@ enum FileManagerService {
             in: directoryURL,
             fileManager: fileManager
         )
+        ContainerStore.ensureDirectoryAccess(directoryURL)
         guard !fileManager.fileExists(atPath: destinationURL.path) else {
             throw FileManagerOperationError.itemAlreadyExists
         }
@@ -196,6 +197,7 @@ enum FileManagerService {
             in: directoryURL,
             fileManager: fileManager
         )
+        ContainerStore.ensureDirectoryAccess(directoryURL)
         guard !fileManager.fileExists(atPath: destinationURL.path) else {
             throw FileManagerOperationError.itemAlreadyExists
         }
@@ -531,6 +533,7 @@ enum FileManagerService {
         _ directoryURL: URL,
         fileManager: FileManager
     ) throws {
+        ContainerStore.ensureDirectoryAccess(directoryURL)
         let directoryValues = try values(
             for: directoryURL,
             missingError: .destinationMissing,
@@ -709,6 +712,8 @@ enum FileManagerService {
         missingError: FileManagerOperationError,
         fileManager: FileManager
     ) throws -> URLResourceValues {
+        ContainerStore.ensureDirectoryAccess(url.deletingLastPathComponent())
+        ContainerStore.ensureDirectoryAccess(url)
         guard fileManager.fileExists(atPath: url.path) else { throw missingError }
         do {
             return try url.resourceValues(

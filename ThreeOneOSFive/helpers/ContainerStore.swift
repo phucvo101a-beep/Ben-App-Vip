@@ -95,35 +95,98 @@ enum ContainerStore {
         "com.apple.compass", "com.apple.Magnifier", "com.apple.DocumentsApp"
     ]
 
+    private static let resolvedContainerCachePrefix = "3105.resolvedContainer."
+
     static func resolveAppContainerPath(bundleID: String) -> String? {
         guard (try? PatchPathValidator.canonicalBundleIdentifier(bundleID)) == bundleID else {
             return nil
         }
+
+        // 1. Primary MCM single lookup (works on iOS <= 26 or when entitled).
         var lookupError: NSString?
         if let path = MCMActivateContainerPath(2, bundleID, false, &lookupError),
            isApplicationContainerPath(path) {
-            log("patch: MHA-C2 resolved \(bundleID)")
-            return path
+            let canonical = ContainerDiscoveryMerger.canonicalPath(path)
+            _ = grantContainerAccess(canonical)
+            cacheResolvedContainerPath(canonical, for: bundleID)
+            log("patch: MHA-C2 resolved \(bundleID) -> \(canonical)")
+            return canonical
         }
         let detail = lookupError.map(String.init) ?? "unavailable"
         log("patch: MHA-C2 could not resolve \(bundleID), detail=\(detail)")
 
-        // Fallback for iOS builds where MCM refuses to hand out sandbox
-        // tokens (e.g. iOS 18.1.x): scan the app-data root with the inode
-        // walk and read each container's MCM metadata plist directly. The
-        // raw reads only succeed when the sandbox escape is active.
+        // 2. MCM multi-class enumeration map.
+        if let mcmPath = WQMCMContainerPathForBundleID(bundleID),
+           isApplicationContainerPath(mcmPath) {
+            let canonical = ContainerDiscoveryMerger.canonicalPath(mcmPath)
+            _ = grantContainerAccess(canonical)
+            cacheResolvedContainerPath(canonical, for: bundleID)
+            log("patch: MCM multi-class resolved \(bundleID) -> \(canonical)")
+            return canonical
+        }
+
+        // 3. LaunchServices API proxy (when permitted by the OS).
+        let proxyInfo = appInfoForBundleID(bundleID) as? [String: Any] ?? [:]
+        if let proxyContainer = proxyInfo["container"] as? String,
+           isApplicationContainerPath(proxyContainer) {
+            let canonical = ContainerDiscoveryMerger.canonicalPath(proxyContainer)
+            if FileManager.default.fileExists(atPath: canonical) || grantContainerAccess(canonical) >= 0 {
+                _ = grantContainerAccess(canonical)
+                cacheResolvedContainerPath(canonical, for: bundleID)
+                log("patch: LS proxy resolved \(bundleID) -> \(canonical)")
+                return canonical
+            }
+        }
+
+        // 4. Cached resolved path from earlier run (verify existence & label match).
+        if let cached = UserDefaults.standard.string(forKey: resolvedContainerCachePrefix + bundleID),
+           isApplicationContainerPath(cached) {
+            let canonical = ContainerDiscoveryMerger.canonicalPath(cached)
+            if grantContainerAccess(canonical) >= 0 || FileManager.default.fileExists(atPath: canonical) {
+                let verifiedLabel = WQContainerBundleIdentifier(canonical)
+                if verifiedLabel == nil || verifiedLabel == bundleID {
+                    log("patch: cached container resolved \(bundleID) -> \(canonical)")
+                    return canonical
+                }
+            }
+            UserDefaults.standard.removeObject(forKey: resolvedContainerCachePrefix + bundleID)
+        }
+
+        // 5. LaunchServices CSStore2 database lookup (primary fast path on iOS 26.5 / 27.x).
+        if let lsPath = WQResolveAppContainerPathFast(bundleID),
+           isApplicationContainerPath(lsPath) {
+            let canonical = ContainerDiscoveryMerger.canonicalPath(lsPath)
+            _ = grantContainerAccess(canonical)
+            cacheResolvedContainerPath(canonical, for: bundleID)
+            log("patch: LaunchServices CSStore2 resolved \(bundleID) -> \(canonical)")
+            return canonical
+        }
+
+        // 6. Dynamic volume inode scan + container xattr / metadata plist identification.
         if let scanned = resolveAppContainerPathByMetadataScan(bundleID: bundleID) {
-            log("patch: filesystem metadata scan resolved \(bundleID)")
-            return scanned
+            let canonical = ContainerDiscoveryMerger.canonicalPath(scanned)
+            _ = grantContainerAccess(canonical)
+            cacheResolvedContainerPath(canonical, for: bundleID)
+            log("patch: filesystem container scan resolved \(bundleID) -> \(canonical)")
+            return canonical
         }
         return nil
     }
 
+    private static func cacheResolvedContainerPath(_ path: String, for bundleID: String) {
+        UserDefaults.standard.set(path, forKey: resolvedContainerCachePrefix + bundleID)
+    }
+
     static func resolveAppContainerPathByMetadataScan(bundleID: String) -> String? {
-        // iOS < 26: kernel R/W is enough, no need to require full sandbox escape
-        if KernelExploit.requiresSandboxEscape, !KernelExploit.hasSandboxAccess() {
+        if KernelExploit.requiresSandboxEscape,
+           !shouldUseBadQuery,
+           !KernelExploit.hasSandboxAccess() {
             log("patch: metadata scan skipped — sandbox access not active")
             return nil
+        }
+        if let fastScanned = WQScanApplicationContainersForBundleID(bundleID),
+           isApplicationContainerPath(fastScanned) {
+            return ContainerDiscoveryMerger.canonicalPath(fastScanned)
         }
         let dirs = enumerateDirectories(path: appDataRoot)
         guard !dirs.isEmpty else {
@@ -132,6 +195,13 @@ enum ContainerStore {
         }
         for dir in dirs {
             guard UUID(uuidString: (dir as NSString).lastPathComponent) != nil else { continue }
+            _ = grantContainerAccess(dir)
+            if let ident = WQContainerBundleIdentifier(dir), ident == bundleID {
+                let canonical = ContainerDiscoveryMerger.canonicalPath(dir)
+                if isApplicationContainerPath(canonical) {
+                    return canonical
+                }
+            }
             guard let metadata = readContainerMetadata(containerPath: dir),
                   metadata.bundleID == bundleID else { continue }
             let canonical = ContainerDiscoveryMerger.canonicalPath(dir)
@@ -308,10 +378,7 @@ enum ContainerStore {
         at rootPath: String,
         nested: Bool
     ) -> [ApplicationBundleMetadata] {
-        let handle = grantContainerAccess(rootPath)
-        defer {
-            if handle >= 0 { bad_query_release(handle) }
-        }
+        _ = grantContainerAccess(rootPath)
 
         let fileManager = FileManager.default
         guard let rootEntries = try? fileManager.contentsOfDirectory(atPath: rootPath) else {
@@ -403,22 +470,21 @@ enum ContainerStore {
         var seenIdentifiers = Set<String>()
         let maximumCandidateCount = 65_536
 
+        for identifier in WQLaunchServicesAllIdentifiers(UInt(maximumCandidateCount), false)
+        where seenIdentifiers.insert(identifier).inserted {
+            identifiers.append(identifier)
+        }
+
         for cachePath in cachePaths where identifiers.count < maximumCandidateCount {
             let hasLease = leasedCachePaths.contains(
                 ContainerDiscoveryMerger.canonicalPath(cachePath)
             )
-            let handle: Int64
-            if hasLease || !shouldUseBadQuery {
-                handle = -1
-            } else {
-                handle = grantContainerAccess(cachePath)
+            if !hasLease, shouldUseBadQuery {
+                let handle = grantContainerAccess(cachePath)
                 if handle < 0 {
                     log("browser: LaunchServices traversal grant failed \(cachePath) -> \(handle)")
                     continue
                 }
-            }
-            defer {
-                if handle >= 0 { bad_query_release(handle) }
             }
 
             let names = (try? FileManager.default.contentsOfDirectory(atPath: cachePath)) ?? []
@@ -456,7 +522,7 @@ enum ContainerStore {
 
     // MARK: Filesystem discovery
 
-    static func enumerateDirectories(path: String, maxInode: Int64 = 2_000_000) -> [String] {
+    static func enumerateDirectories(path: String, maxInode: Int64 = 0) -> [String] {
         let clean = path.hasSuffix("/") ? String(path.dropLast()) : path
         guard clean.hasPrefix("/") else { return [] }
 
@@ -464,8 +530,19 @@ enum ContainerStore {
             return names.map { (clean as NSString).appendingPathComponent($0) }
         }
 
+        let entries = WQEnumerateChildDirectories(clean, maxInode)
+        if !entries.isEmpty {
+            log("enumerate: dynamic inode/grant enumeration for \(clean) -> \(entries.count) entries")
+            return entries
+        }
+
+        let effectiveBound = maxInode > 0 ? maxInode : WQVolumeMaxInode()
+        guard effectiveBound > 0 else {
+            log("enumerate: dynamic max inode unavailable for \(clean)")
+            return []
+        }
         var pathC = clean.utf8CString.map { Int8($0) }
-        guard let result = bad_query_list(&pathC, maxInode) else {
+        guard let result = bad_query_list(&pathC, effectiveBound) else {
             log("enumerate: NULL for \(clean)")
             return []
         }
@@ -480,29 +557,32 @@ enum ContainerStore {
     }
 
     static func enumerateDirectoriesWithTraversalGrant(path: String) -> [String] {
-        if !shouldUseBadQuery {
-            if let names = try? FileManager.default.contentsOfDirectory(atPath: path), !names.isEmpty {
-                return names.map { (path as NSString).appendingPathComponent($0) }
-            }
-            return enumerateDirectories(path: path)
+        if shouldUseBadQuery {
+            _ = grantContainerAccess(path)
         }
-
-        let handle = grantContainerAccess(path)
-        if handle >= 0 {
-            defer { bad_query_release(handle) }
-            if let names = try? FileManager.default.contentsOfDirectory(atPath: path), !names.isEmpty {
-                return names.map { (path as NSString).appendingPathComponent($0) }
-            }
-        } else {
-            log("browser: root traversal grant failed \(path) -> \(handle)")
+        if let names = try? FileManager.default.contentsOfDirectory(atPath: path), !names.isEmpty {
+            return names.map { (path as NSString).appendingPathComponent($0) }
         }
-
         return enumerateDirectories(path: path)
     }
 
     static func readContainerMetadata(containerPath: String) -> ContainerMetadata? {
-        let metadataPath = metadataPath(for: containerPath)
+        if shouldUseBadQuery {
+            _ = grantContainerAccess(containerPath)
+        }
+        if let ident = WQContainerBundleIdentifier(containerPath) {
+            // Try reading optional display name from metadata plist if readable, otherwise return xattr/LS ID.
+            let metadataPath = metadataPath(for: containerPath)
+            if let validData = try? Data(contentsOf: URL(fileURLWithPath: metadataPath)),
+               let plist = try? PropertyListSerialization.propertyList(from: validData, options: [], format: nil) as? [String: Any],
+               let info = plist["MCMMetadataInfo"] as? [String: Any] {
+                let displayName = (info["CFBundleDisplayName"] as? String) ?? (info["CFBundleName"] as? String) ?? ""
+                return ContainerMetadata(bundleID: ident, displayName: displayName)
+            }
+            return ContainerMetadata(bundleID: ident, displayName: "")
+        }
 
+        let metadataPath = metadataPath(for: containerPath)
         var data: Data?
         if let fd = fopen(metadataPath, "r") {
             var buffer = [UInt8](repeating: 0, count: 65536)
@@ -536,59 +616,24 @@ enum ContainerStore {
         )
     }
 
+    @discardableResult
     static func grantContainerAccess(_ containerPath: String) -> Int64 {
-        guard shouldUseBadQuery else { return -1 }
-        let clean = containerPath.hasSuffix("/") ? String(containerPath.dropLast()) : containerPath
-        var pathC = clean.utf8CString.map { Int8($0) }
-
-        badQueryFlagLock.lock()
-        let cachedAlt = preferredAltQueryFlags
-        badQueryFlagLock.unlock()
-
-        // Mirrors WQFiles' WQAccess.m: iOS 26 needs alternative flags first; iOS 27
-        // uses standard flags first and falls back to alternative flags if opening fails.
-        let altFirst = cachedAlt ?? !canReachSystemAreas
-        var handle = bad_query(&pathC, true, nil, altFirst)
-        if handle >= 0, !canOpenGrantedPath(clean) {
-            bad_query_release(handle)
-            handle = -8
-        }
-
-        if handle < 0, handle != -1, handle != -2 {
-            var alt = bad_query(&pathC, true, nil, !altFirst)
-            if alt >= 0, !canOpenGrantedPath(clean) {
-                bad_query_release(alt)
-                alt = -8
-            }
-            if alt >= 0 {
-                badQueryFlagLock.lock()
-                if preferredAltQueryFlags == nil {
-                    preferredAltQueryFlags = !altFirst
-                }
-                badQueryFlagLock.unlock()
-                return alt
-            }
-        }
-
-        if handle >= 0 {
-            badQueryFlagLock.lock()
-            if preferredAltQueryFlags == nil {
-                preferredAltQueryFlags = altFirst
-            }
-            badQueryFlagLock.unlock()
-        }
-        return handle
+        guard shouldUseBadQuery else { return 0 }
+        if KernelExploit.hasSandboxAccess() { return 0 }
+        let clean = containerPath.hasSuffix("/") && containerPath.count > 1
+            ? String(containerPath.dropLast())
+            : containerPath
+        return WQGrantPath(clean) ? 1 : -1
     }
 
-    private static func canOpenGrantedPath(_ path: String) -> Bool {
-        var st = stat()
-        guard lstat(path, &st) == 0 else { return false }
-        if (st.st_mode & S_IFMT) == S_IFDIR {
-            guard let dir = opendir(path) else { return false }
-            closedir(dir)
-            return true
-        }
-        return access(path, R_OK) == 0
+    static func ensurePathChainAccess(from containerRoot: URL, to target: URL) {
+        guard shouldUseBadQuery, !KernelExploit.hasSandboxAccess() else { return }
+        _ = WQGrantPathChain(containerRoot.path, target.path)
+    }
+
+    static func ensureDirectoryAccess(_ directory: URL) {
+        guard shouldUseBadQuery, !KernelExploit.hasSandboxAccess() else { return }
+        _ = WQGrantPath(directory.path)
     }
 
     static func containersFromFilesystem() -> [InstalledApp] {
@@ -645,10 +690,7 @@ enum ContainerStore {
             }
         }
 
-        let handle = grantContainerAccess(fallback.containerPath)
-        defer {
-            if handle >= 0 { bad_query_release(handle) }
-        }
+        let _ = grantContainerAccess(fallback.containerPath)
 
         let libraryPath = (fallback.containerPath as NSString).appendingPathComponent("Library")
         let savedStatePath = (libraryPath as NSString).appendingPathComponent("Saved Application State")
@@ -774,7 +816,12 @@ enum ContainerStore {
 
     static func listFiles(at path: String) -> [FileEntry] {
         let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(atPath: path) else {
+        var items = try? fm.contentsOfDirectory(atPath: path)
+        if items == nil {
+            _ = grantContainerAccess(path)
+            items = try? fm.contentsOfDirectory(atPath: path)
+        }
+        guard let items else {
             log("listFiles: FAILED for \(path) errno=\(errno)")
             return []
         }

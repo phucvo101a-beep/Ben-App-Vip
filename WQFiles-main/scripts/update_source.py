@@ -8,6 +8,8 @@ An existing entry for the same version is replaced, so re-uploading an IPA to
 a release just refreshes its size and date.  The version and build arguments
 are retained for compatibility, but must match the embedded IPA metadata.
 """
+from __future__ import annotations   # "X | None" hints on Xcode's Python 3.9
+
 import datetime
 import json
 import os

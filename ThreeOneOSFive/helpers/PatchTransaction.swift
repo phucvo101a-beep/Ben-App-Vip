@@ -122,6 +122,7 @@ enum PatchTransaction {
         func resolvedRoot(for bundleID: String) throws -> URL {
             if let cached = roots[bundleID] { return cached }
             let root = PatchPathValidator.canonicalFileURL(try containerResolver(bundleID))
+            ContainerStore.ensureDirectoryAccess(root)
             roots[bundleID] = root
             return root
         }
@@ -278,13 +279,18 @@ enum PatchTransaction {
         }
 
         do {
-            for resolved in resolvedDirectories where !fileManager.fileExists(atPath: resolved.target.path) {
-                try fileManager.createDirectory(
-                    at: resolved.target,
-                    withIntermediateDirectories: false
-                )
+            for resolved in resolvedDirectories {
+                ContainerStore.ensureDirectoryAccess(resolved.target.deletingLastPathComponent())
+                if !fileManager.fileExists(atPath: resolved.target.path) {
+                    try fileManager.createDirectory(
+                        at: resolved.target,
+                        withIntermediateDirectories: false
+                    )
+                }
+                ContainerStore.ensureDirectoryAccess(resolved.target)
             }
             for (index, resolved) in resolvedRules.enumerated() {
+                ContainerStore.ensurePathChainAccess(from: resolved.containerRoot, to: resolved.target)
                 try beforeWrite?(index)
                 try atomicWrite(
                     resolved.rule.replacementData,
@@ -304,6 +310,7 @@ enum PatchTransaction {
                 journalURL: journalURL
             )
         } catch {
+            log("patch: apply failed — \(error) (errno=\(errno))")
             do {
                 try restoreRecords(
                     records,
@@ -590,6 +597,7 @@ enum PatchTransaction {
                 continue
             }
             let root = PatchPathValidator.canonicalFileURL(try containerResolver(bundleID))
+            ContainerStore.ensureDirectoryAccess(root)
             guard containerFingerprint(root) == expectedFingerprint else {
                 throw PatchPackageError.restoreFailed
             }
@@ -614,6 +622,7 @@ enum PatchTransaction {
                 relativePath: record.relativePath,
                 containerRoot: root
             )
+            ContainerStore.ensurePathChainAccess(from: root, to: target)
             try validateFileTarget(
                 target,
                 relativePath: record.relativePath,
@@ -641,6 +650,8 @@ enum PatchTransaction {
         fileManager: FileManager
     ) throws -> [PatchTargetChange] {
         try resolved.compactMap { item in
+            ContainerStore.ensureDirectoryAccess(item.target.deletingLastPathComponent())
+            ContainerStore.ensureDirectoryAccess(item.target)
             guard fileManager.fileExists(atPath: item.target.path) else {
                 return PatchTargetChange(
                     bundleID: item.record.bundleID,
@@ -779,6 +790,7 @@ enum PatchTransaction {
                 relativePath: record.relativePath,
                 containerRoot: root
             )
+            ContainerStore.ensurePathChainAccess(from: root, to: target)
             try validateFileTarget(
                 target,
                 relativePath: record.relativePath,
@@ -851,8 +863,10 @@ enum PatchTransaction {
             .split(separator: "/")
             .map(String.init)
         var cursor = PatchPathValidator.canonicalFileURL(containerRoot)
+        ContainerStore.ensureDirectoryAccess(cursor)
         for component in components.dropLast() {
             cursor.appendPathComponent(component, isDirectory: true)
+            ContainerStore.ensureDirectoryAccess(cursor)
             guard fileManager.fileExists(atPath: cursor.path) else {
                 if allowMissingParents { break }
                 throw PatchPackageError.applyFailed
@@ -865,6 +879,7 @@ enum PatchTransaction {
                 throw PatchPackageError.applyFailed
             }
         }
+        ContainerStore.ensureDirectoryAccess(target)
         if fileManager.fileExists(atPath: target.path) {
             let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values.isSymbolicLink != true else {
@@ -885,8 +900,10 @@ enum PatchTransaction {
         let components = try PatchPathValidator.canonicalRelativePath(relativePath)
             .split(separator: "/").map(String.init)
         var cursor = PatchPathValidator.canonicalFileURL(containerRoot)
+        ContainerStore.ensureDirectoryAccess(cursor)
         for component in components {
             cursor.appendPathComponent(component, isDirectory: true)
+            ContainerStore.ensureDirectoryAccess(cursor)
             guard fileManager.fileExists(atPath: cursor.path) else { break }
             let values = try cursor.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values.isSymbolicLink != true else {
@@ -910,30 +927,68 @@ enum PatchTransaction {
         return leftDepth == rightDepth ? lhs < rhs : leftDepth < rightDepth
     }
 
+    static func writeDataSafely(
+        _ data: Data,
+        to target: URL,
+        preservingExistingAttributes: Bool,
+        fileManager: FileManager = .default
+    ) throws {
+        try atomicWrite(
+            data,
+            to: target,
+            preservingExistingAttributes: preservingExistingAttributes,
+            fileManager: fileManager
+        )
+    }
+
     private static func atomicWrite(
         _ data: Data,
         to target: URL,
         preservingExistingAttributes: Bool,
         fileManager: FileManager
     ) throws {
-        let staging = target.deletingLastPathComponent()
-            .appendingPathComponent(".3105-patch-\(UUID().uuidString)")
+        let parentDir = target.deletingLastPathComponent()
+        ContainerStore.ensureDirectoryAccess(parentDir)
+        ContainerStore.ensureDirectoryAccess(target)
+
+        let staging = parentDir.appendingPathComponent(".3105-patch-\(UUID().uuidString)")
         var attributes: [FileAttributeKey: Any] = [:]
         if preservingExistingAttributes,
            let current = try? fileManager.attributesOfItem(atPath: target.path) {
             if let permissions = current[.posixPermissions] { attributes[.posixPermissions] = permissions }
             if let protection = current[.protectionKey] { attributes[.protectionKey] = protection }
         }
-        guard fileManager.createFile(atPath: staging.path, contents: data, attributes: attributes) else {
+        let created = fileManager.createFile(atPath: staging.path, contents: data, attributes: attributes)
+            || (!attributes.isEmpty && fileManager.createFile(atPath: staging.path, contents: data, attributes: nil))
+        guard created else {
+            log("patch: createFile failed for \(staging.path) errno=\(errno)")
             throw PatchPackageError.applyFailed
         }
         defer { try? fileManager.removeItem(at: staging) }
         let handle = try FileHandle(forWritingTo: staging)
         try handle.synchronize()
         try handle.close()
-        guard rename(staging.path, target.path) == 0 else {
-            throw PatchPackageError.applyFailed
+
+        var renamed = rename(staging.path, target.path) == 0
+        if !renamed && (errno == EPERM || errno == EACCES) {
+            ContainerStore.ensureDirectoryAccess(parentDir)
+            ContainerStore.ensureDirectoryAccess(target)
+            renamed = rename(staging.path, target.path) == 0
         }
+        if renamed {
+            return
+        }
+
+        // iOS 27 worse_query fallback: if rename over an existing file is blocked by sandbox,
+        // overwrite the already-backed-up target descriptor in place after re-granting access.
+        let renameErrno = errno
+        if fileManager.fileExists(atPath: target.path),
+           (renameErrno == EPERM || renameErrno == EACCES),
+           writeInPlacePOSIX(data, to: target) {
+            return
+        }
+        log("patch: rename failed \(staging.path) -> \(target.path) errno=\(renameErrno)")
+        throw PatchPackageError.applyFailed
     }
 
     private static func atomicCopy(
@@ -942,8 +997,11 @@ enum PatchTransaction {
         preservingExistingAttributes: Bool = false,
         fileManager: FileManager
     ) throws {
-        let staging = target.deletingLastPathComponent()
-            .appendingPathComponent(".3105-restore-\(UUID().uuidString)")
+        let parentDir = target.deletingLastPathComponent()
+        ContainerStore.ensureDirectoryAccess(parentDir)
+        ContainerStore.ensureDirectoryAccess(target)
+
+        let staging = parentDir.appendingPathComponent(".3105-restore-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(at: staging) }
         try fileManager.copyItem(at: source, to: staging)
         if preservingExistingAttributes,
@@ -956,15 +1014,67 @@ enum PatchTransaction {
                 attributes[.protectionKey] = protection
             }
             if !attributes.isEmpty {
-                try fileManager.setAttributes(attributes, ofItemAtPath: staging.path)
+                try? fileManager.setAttributes(attributes, ofItemAtPath: staging.path)
             }
         }
         let handle = try FileHandle(forWritingTo: staging)
         try handle.synchronize()
         try handle.close()
-        guard rename(staging.path, target.path) == 0 else {
-            throw PatchPackageError.restoreFailed
+
+        var renamed = rename(staging.path, target.path) == 0
+        if !renamed && (errno == EPERM || errno == EACCES) {
+            ContainerStore.ensureDirectoryAccess(parentDir)
+            ContainerStore.ensureDirectoryAccess(target)
+            renamed = rename(staging.path, target.path) == 0
         }
+        if renamed {
+            return
+        }
+
+        let renameErrno = errno
+        if fileManager.fileExists(atPath: target.path),
+           (renameErrno == EPERM || renameErrno == EACCES),
+           let sourceData = try? Data(contentsOf: source, options: .mappedIfSafe),
+           writeInPlacePOSIX(sourceData, to: target) {
+            return
+        }
+        log("patch: atomicCopy rename failed \(staging.path) -> \(target.path) errno=\(renameErrno)")
+        throw PatchPackageError.restoreFailed
+    }
+
+    private static func writeInPlacePOSIX(_ data: Data, to target: URL) -> Bool {
+        let parentDir = target.deletingLastPathComponent()
+        ContainerStore.ensureDirectoryAccess(parentDir)
+        ContainerStore.ensureDirectoryAccess(target)
+        let fd = open(target.path, O_RDWR | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else {
+            log("patch: in-place open failed \(target.path) errno=\(errno)")
+            return false
+        }
+        defer { close(fd) }
+        guard ftruncate(fd, 0) == 0 else {
+            log("patch: in-place ftruncate failed \(target.path) errno=\(errno)")
+            return false
+        }
+        let ok = data.withUnsafeBytes { rawBuf -> Bool in
+            guard let base = rawBuf.baseAddress else { return true }
+            var offset = 0
+            while offset < data.count {
+                let written = write(fd, base.advanced(by: offset), data.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                if written == 0 { return false }
+                offset += written
+            }
+            return true
+        }
+        guard ok, fsync(fd) == 0 else {
+            log("patch: in-place write/fsync failed \(target.path) errno=\(errno)")
+            return false
+        }
+        return true
     }
 
     private static func writeJournal(_ journal: Journal, to url: URL) throws {

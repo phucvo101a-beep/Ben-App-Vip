@@ -1071,6 +1071,7 @@ private struct PatchProjectDetailView: View {
                     ModSkinPreviewSection(
                         title: item.displayName(fallback: project.name),
                         project: project,
+                        isApplied: isApplied,
                         onInspectRule: { rule in
                             inspectedModSkinRule = rule
                         }
@@ -1727,6 +1728,7 @@ private struct ModSkinPreviewSection: View {
     @Environment(\.appLanguage) private var language
     let title: String
     let project: PatchProject
+    let isApplied: Bool
     let onInspectRule: (PatchRule) -> Void
 
     private var summary: ModSkinInspectionSummary {
@@ -1777,57 +1779,7 @@ private struct ModSkinPreviewSection: View {
 
                 VStack(spacing: 10) {
                     if info.previewImages.isEmpty {
-                        HStack(spacing: 10) {
-                            VStack(spacing: 6) {
-                                Image(systemName: "person.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(AppTheme.subduedText)
-                                    .frame(width: 42, height: 42)
-                                    .background(Color.white.opacity(0.06), in: Circle())
-                                Text(language.text("modskin.before_apply"))
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(AppTheme.subduedText)
-                                Text(language.text("modskin.default_alok"))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.consoleBackground.opacity(0.8), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            Image(systemName: "arrow.right.circle.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(AppTheme.success)
-
-                            VStack(spacing: 6) {
-                                Image(systemName: "tshirt.fill")
-                                    .font(.system(size: 20, weight: .semibold))
-                                    .foregroundStyle(AppTheme.success)
-                                    .frame(width: 42, height: 42)
-                                    .background(AppTheme.success.opacity(0.14), in: Circle())
-                                Text(language.text("modskin.after_apply"))
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(AppTheme.success)
-                                Text("#\(info.skinSignature)")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(AppTheme.success.opacity(0.28), lineWidth: 1)
-                            }
-                        }
-
-                        Text(language.text("modskin.encrypted_note"))
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.subduedText)
-                            .fixedSize(horizontal: false, vertical: true)
+                        ModSkin3DStageView(project: project, isApplied: isApplied)
                     }
 
                     VStack(spacing: 6) {

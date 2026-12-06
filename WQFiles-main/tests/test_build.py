@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from __future__ import annotations   # "X | None" hints on Xcode's Python 3.9
+
 import os
 import plistlib
 import stat
@@ -307,6 +309,11 @@ class StagedBuildTests(unittest.TestCase):
                 self.assertIn("Payload/WQFiles.app/WQFiles", archive.namelist())
                 self.assertIn("Payload/WQFiles.app/Info.plist", archive.namelist())
                 self.assertIn("Payload/WQFiles.app/Assets.car", archive.namelist())
+                # Every version's notes ship in the app (Settings → Release Notes).
+                notes = sorted(path.name for path in ROOT.glob("RELEASE_NOTES_*.md"))
+                self.assertTrue(notes)
+                for name in notes:
+                    self.assertIn(f"Payload/WQFiles.app/ReleaseNotes/{name}", archive.namelist())
                 info = plistlib.loads(archive.read("Payload/WQFiles.app/Info.plist"))
                 self.assertEqual(info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
                 self.assertNotIn("CFBundleIcons~ipad", info)

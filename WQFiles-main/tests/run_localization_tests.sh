@@ -17,4 +17,11 @@ for lproj in ./*.lproj; do
     language=$(basename "$lproj" .lproj)
     [ "$language" = Base ] && continue
     "$OUT/WQLocalizationTests" "$language" -AppleLanguages "($language)"
+    # Picked in WQ Files while iOS launches the app in another language, as
+    # inside LiveContainer (#77): the picked table is used.
+    other=tr; [ "$language" = tr ] && other=de
+    "$OUT/WQLocalizationTests" "$language" -AppleLanguages "($other)" -WQLanguage "$language"
 done
+# A pick the app doesn't ship (or a path) falls back to the launch language.
+"$OUT/WQLocalizationTests" de -AppleLanguages "(de)" -WQLanguage xx
+"$OUT/WQLocalizationTests" de -AppleLanguages "(de)" -WQLanguage ../tr

@@ -16,6 +16,10 @@ static inline UIBarButtonItemStyle wq_primary_button_style(void)
 
 dispatch_queue_t wq_io(void);
 void wq_alert(UIViewController *host, NSString *title, NSString *_Nullable message);
+// The controller to present from: an active search (UISearchController shown
+// over the host because the host defines the presentation context) counts as
+// part of the host's screen, so present from it; otherwise the host itself.
+UIViewController *wq_presentation_host(UIViewController *host);
 // Settings → Allow Deleting (on by default). When off, every delete, clear and
 // clean action is hidden or refused.
 BOOL wq_deleting_allowed(void);
@@ -37,6 +41,9 @@ NSString *wq_app_version_line(void);
 // Height of the strip wq_device_header draws (16 pt of space follow it).
 extern const CGFloat kWQDeviceStripHeight;
 UIView *wq_device_header(CGFloat width);
+// On an iPad at full width the tab bar floats at the top, over the place
+// where a navigation prompt is drawn: text put there can't be read.
+BOOL wq_tab_bar_covers_prompt(UIViewController *vc);
 // "iPhone 17 Pro Max (iPhone18,2) · iOS 27.0.1 (24A446)"
 NSString *wq_device_line(void);
 UIImage *_Nullable wq_app_icon(NSString *_Nullable bundleID);

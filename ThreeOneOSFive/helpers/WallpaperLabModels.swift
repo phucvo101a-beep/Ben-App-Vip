@@ -104,6 +104,7 @@ enum WallpaperLayoutScanner {
             storeRelativePath,
             isDirectory: true
         )
+        ContainerStore.ensurePathChainAccess(from: containerURL, to: storeURL)
         guard isContained(storeURL, in: containerURL),
               fileManager.fileExists(atPath: storeURL.path) else {
             throw WallpaperLabError.posterStoreUnavailable
@@ -177,6 +178,7 @@ enum WallpaperLayoutScanner {
         _ url: URL,
         fileManager: FileManager = .default
     ) throws {
+        ContainerStore.ensureDirectoryAccess(url)
         guard fileManager.fileExists(atPath: url.path) else {
             throw WallpaperLabError.posterStoreUnavailable
         }

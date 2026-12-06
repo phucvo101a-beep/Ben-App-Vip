@@ -44,5 +44,10 @@ NSArray<NSString *> *wq_ls_bundle_containers(void);
 NSDictionary<NSString *, NSString *> *wq_ls_group_ids_from_store(NSData *data);
 // The group id the current database gives `path`, or nil.
 NSString *_Nullable wq_group_id_for_container(NSString *path);
+// Every App Group folder the apps' records name: folder -> group identifier.
+// Folders of removed apps can be among them; check that a folder exists.
+// What was last read (nothing is read here, so it's safe on the main thread);
+// wq_load_display_names() reads the database again when it changed.
+NSDictionary<NSString *, NSString *> *wq_ls_group_folders(void);
 
 NS_ASSUME_NONNULL_END
