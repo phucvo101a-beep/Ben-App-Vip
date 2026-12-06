@@ -676,3 +676,7 @@
 "wallpaper.heading_title" = "Quản lý hình nền";
 "wallpaper.heading_subtitle" = "Kiểm tra quyền truy cập và gói đã nhập";
 "wallpaper.checked_badge" = "ĐÃ KIỂM TRA";
+"settings.app_group" = "Quyền App Group (iOS 26/27)";
+"settings.app_group_active" = "ĐÃ BẬT";
+"settings.app_group_missing" = "CHƯA CÓ";
+"settings.app_group_missing_detail" = "Ký lại IPA bằng AltStore, SideStore, Impactor, LiveContainer hoặc chứng chỉ giữ App Group.";

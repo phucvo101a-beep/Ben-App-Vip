@@ -121,6 +121,16 @@ struct SettingsView: View {
                                 )
                         }
                         .padding(.vertical, 8)
+
+                        if ExploitSupportPolicy.supportsWorseQuery(
+                            major: AppInfo.versionTuple.major,
+                            minor: AppInfo.versionTuple.minor,
+                            patch: AppInfo.versionTuple.patch,
+                            build: AppInfo.osBuild
+                        ) {
+                            SettingsRowDivider()
+                            appGroupStatusRow
+                        }
                     }
 
                     SettingsGroup(title: language.text("settings.tools_maintenance")) {
@@ -188,6 +198,38 @@ struct SettingsView: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private var appGroupStatusRow: some View {
+        let activeGroup = WQAppGroupIdentifier()
+        let hasGroup = activeGroup != nil
+        return HStack(spacing: 12) {
+            SettingsSymbol(
+                symbol: hasGroup ? "person.2.badge.key.fill" : "exclamationmark.triangle.fill",
+                tint: hasGroup ? AppTheme.success : AppTheme.danger
+            )
+            VStack(alignment: .leading, spacing: 4) {
+                Text(language.text("settings.app_group"))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(activeGroup ?? language.text("settings.app_group_missing_detail"))
+                    .font(.system(size: 10, weight: .medium, design: hasGroup ? .monospaced : .default))
+                    .foregroundStyle(AppTheme.subduedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Text(language.text(hasGroup ? "settings.app_group_active" : "settings.app_group_missing"))
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .tracking(0.45)
+                .foregroundStyle(hasGroup ? AppTheme.success : AppTheme.danger)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(
+                    (hasGroup ? AppTheme.success : AppTheme.danger).opacity(0.12),
+                    in: Capsule()
+                )
+        }
+        .padding(.vertical, 8)
     }
 
     private var deviceCard: some View {

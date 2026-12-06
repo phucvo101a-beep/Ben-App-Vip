@@ -183,6 +183,22 @@ jobs:
             exit 1
           fi
 
+          ENTITLEMENTS="$GITHUB_WORKSPACE/ThreeOneOSFive/ThreeOneOSFive.entitlements"
+          if [ ! -f "$ENTITLEMENTS" ]; then
+            echo "::error::ThreeOneOSFive.entitlements missing"
+            exit 1
+          fi
+          plutil -lint "$ENTITLEMENTS"
+          echo "Ad-hoc signing 3105.app with App Group entitlements..."
+          /usr/bin/codesign --force --sign - --entitlements "$ENTITLEMENTS" --timestamp=none "$APP"
+          /usr/bin/codesign --verify --deep --strict "$APP"
+          SIGNED_ENTITLEMENTS=$(/usr/bin/codesign -d --entitlements :- "$APP" 2>&1)
+          echo "$SIGNED_ENTITLEMENTS"
+          if [[ "$SIGNED_ENTITLEMENTS" != *"com.apple.security.application-groups"* ]]; then
+            echo "::error::Signed app is missing com.apple.security.application-groups entitlement"
+            exit 1
+          fi
+
           echo "BUILD SUCCESSFUL"
           ls -lah "$APP"
 
@@ -267,7 +283,7 @@ jobs:
           fi
 
           /usr/bin/unzip -l "$IPA" | grep -E \
-            'Payload/3105.app/(Info.plist|3105)$'
+            'Payload/3105\.app/(Info\.plist|3105|_CodeSignature/CodeResources)$'
 
           echo "IPA verification successful."
 
