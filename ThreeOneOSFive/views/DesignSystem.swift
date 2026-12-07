@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Shared visual language for the PHUCVN IPA DEV interface.
+/// Shared visual language for the Ben App Vip interface.
 /// Presentation-only components live here; file, patch and device services are untouched.
 enum AppBrand {
-    static let name = "PHUCVN IPA DEV"
-    static let author = "PHUCVN"
+    static let name = "Ben App Vip"
+    static let author = "BEN APP VIP"
     static let artworkAsset = "BrandArtwork"
 }
 

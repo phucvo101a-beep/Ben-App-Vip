@@ -568,7 +568,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
 
     // 8. Cập nhật Cài đặt hệ thống
     elseif ($act === 'update_settings') {
-        $settings['app_name'] = trim($_POST['app_name'] ?? 'PHUCVN');
+        $settings['app_name'] = trim($_POST['app_name'] ?? 'BEN APP VIP');
         $settings['admin_user'] = trim($_POST['admin_user'] ?? 'phucvn_admin');
         if (!empty($_POST['admin_pass'])) {
             $settings['admin_pass_hash'] = hashUserPassword(trim($_POST['admin_pass']));
@@ -910,9 +910,9 @@ foreach ($allKeys as $k) {
     <div class="login-wrap">
         <div class="login-box" style="text-align: center;">
             <div style="margin-bottom: 16px;">
-                <img src="assets/logo.png" alt="PHUCVN IPA DEV" style="width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 25px rgba(168, 85, 247, 0.45); border: 2px solid rgba(168, 85, 247, 0.5);">
+                <img src="assets/logo.png" alt="Ben App Vip" style="width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 25px rgba(168, 85, 247, 0.45); border: 2px solid rgba(168, 85, 247, 0.5);">
             </div>
-            <h2 style="font-size: 22px; font-weight: 800; margin-bottom: 4px; color: #fff; letter-spacing: 0.5px;">PHUCVN IPA DEV</h2>
+            <h2 style="font-size: 22px; font-weight: 800; margin-bottom: 4px; color: #fff; letter-spacing: 0.5px;">Ben App Vip</h2>
             <p style="font-size: 11px; font-weight: 700; color: #22d3ee; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 22px;">Cổng Quản Trị Server Key iOS</p>
 
             <?php if (!empty($error)): ?>
@@ -939,8 +939,8 @@ foreach ($allKeys as $k) {
                 <i class="fa-solid fa-laptop-code" style="color: #22d3ee;"></i> Bảo mật 1 Thiết Bị: Mỗi tài khoản chỉ được phép đăng nhập cố định trên 1 thiết bị (HWID).
             </div>
             <div style="text-align: center; margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 16px;">
-                <a href="https://20-10.store/admin.php?tab=keysTab" target="_blank" style="color: #22d3ee; text-decoration: none; font-size: 12.5px; font-weight: 600;">
-                    <i class="fa-solid fa-globe"></i> PHUCVN Server Key
+                <a href="https://zypherle.shop/admin.php?tab=keysTab" target="_blank" style="color: #22d3ee; text-decoration: none; font-size: 12.5px; font-weight: 600;">
+                    <i class="fa-solid fa-globe"></i> BEN APP VIP Server Key
                 </a>
             </div>
         </div>
@@ -995,7 +995,7 @@ foreach ($allKeys as $k) {
                 <i class="fa-solid fa-user-shield" style="color: #34d399;"></i>
                 <strong style="color: #fff;"><?= htmlspecialchars($_SESSION['admin_current_user'] ?? $settings['admin_user']) ?></strong>
             </span>
-            <a href="https://20-10.store/admin.php?tab=keysTab" target="_blank" class="nav-btn"><i class="fa-solid fa-globe"></i> PHUCVN</a>
+            <a href="https://zypherle.shop/admin.php?tab=keysTab" target="_blank" class="nav-btn"><i class="fa-solid fa-globe"></i> BEN APP VIP</a>
             <a href="admin.php?action=logout" class="nav-btn logout"><i class="fa-solid fa-power-off"></i> Đăng Xuất</a>
         </div>
     </nav>
@@ -1603,7 +1603,7 @@ foreach ($allKeys as $k) {
                         </div>
                         <div>
                             <label class="form-label">Link Tải Bản Mới (download_url)</label>
-                            <input type="url" name="download_url" class="form-input" value="<?= htmlspecialchars($settings['download_url'] ?? '') ?>" placeholder="https://20-10.store/download">
+                            <input type="url" name="download_url" class="form-input" value="<?= htmlspecialchars($settings['download_url'] ?? '') ?>" placeholder="https://zypherle.shop/download">
                         </div>
                     </div>
 

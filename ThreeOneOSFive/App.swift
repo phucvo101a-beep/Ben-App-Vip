@@ -15,7 +15,7 @@ struct ThreeOneOSFiveApp: App {
     init() {
         p3105_rasp_bootstrap()
         setupLogCapture()
-        log("app: PHUCVN IPA DEV launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
+        log("app: Ben App Vip launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
     }
 
     var body: some Scene {

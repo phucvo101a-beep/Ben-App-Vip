@@ -298,7 +298,7 @@ struct PatchLibraryItem: Identifiable {
     }
     var displayAuthor: String? {
         if BundledPatchCatalog.entry(for: id) != nil {
-            return "PHUCVN"
+            return "BEN APP VIP"
         }
         guard let author = project?.author, !author.isEmpty else { return nil }
         return author

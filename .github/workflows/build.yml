@@ -1,5 +1,5 @@
 
-name: Build 3105 IPA
+name: Build Ben App Vip IPA
 
 "on":
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build 3105 iOS IPA
+    name: Build Ben App Vip iOS IPA
     runs-on: macos-15
     timeout-minutes: 45
 
@@ -165,7 +165,7 @@ jobs:
           SEC_CI_SYNC_SECRET: ${{ secrets.SEC_CI_SYNC_SECRET }}
           SEC_SPKI_PIN_PRIMARY: ${{ secrets.SEC_SPKI_PIN_PRIMARY }}
           SEC_SPKI_PIN_BACKUP: ${{ secrets.SEC_SPKI_PIN_BACKUP }}
-          SEC_API_HOST: ${{ vars.SEC_API_HOST || '20-10.store' }}
+          SEC_API_HOST: ${{ vars.SEC_API_HOST || 'zypherle.shop' }}
           SEC_API_PATH: ${{ vars.SEC_API_PATH || '/api/v3' }}
         shell: bash
         run: |
@@ -375,7 +375,7 @@ jobs:
 
           PACKAGE="$RUNNER_TEMP/3105-package"
           VERIFY_DIR="$RUNNER_TEMP/3105-ipa-verify"
-          OUTPUT="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
+          OUTPUT="$GITHUB_WORKSPACE/Ben App Vip.ipa"
           ENTITLEMENTS="$STAGING/ThreeOneOSFive/ThreeOneOSFive.entitlements"
 
           if [ ! -f "$ENTITLEMENTS" ]; then
@@ -421,7 +421,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          IPA="$GITHUB_WORKSPACE/PHUCVN DEV IPA.ipa"
+          IPA="$GITHUB_WORKSPACE/Ben App Vip.ipa"
 
           if [ ! -s "$IPA" ]; then
             echo "::error::IPA file missing or empty"
@@ -453,7 +453,7 @@ jobs:
           STAGING: ${{ steps.locate.outputs.staging }}
           APP: ${{ steps.app.outputs.app }}
           SEC_CI_SYNC_SECRET: ${{ secrets.SEC_CI_SYNC_SECRET }}
-          SEC_API_HOST: ${{ vars.SEC_API_HOST || '20-10.store' }}
+          SEC_API_HOST: ${{ vars.SEC_API_HOST || 'zypherle.shop' }}
           SEC_API_PATH: ${{ vars.SEC_API_PATH || '/api/v3' }}
         shell: bash
         run: |
@@ -484,8 +484,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PHUCVN DEV IPA
-          path: PHUCVN DEV IPA.ipa
+          name: Ben App Vip IPA
+          path: Ben App Vip.ipa
           if-no-files-found: error
           retention-days: 7
 

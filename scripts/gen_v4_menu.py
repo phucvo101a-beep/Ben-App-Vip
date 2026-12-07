@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds the Zero-Trust V4 encrypted container for the PHUCVN EXE Menu (`PHUCVN_EXE.v4`).
+Builds the Zero-Trust V4 encrypted container for the BEN APP VIP Menu (`PHUCVN_EXE.v4`).
 Format matches `sec_core::sabotage::decrypt_v4_asset_in_ram_in` and `CoreEngine::deriveBundleKeys` byte-for-byte.
 Uses Python standard library only (no third-party packages required on CI runners).
 """
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 V4_FORMAT_TAG = bytes([0x9D, 0x7A, 0x41, 0xE3])
-PRESET_FILENAME = "PHUCVN EXE.v4"
+PRESET_FILENAME = "BEN APP VIP.v4"
 
 
 def _rotl32(v: int, c: int) -> int:
@@ -99,35 +99,35 @@ def hkdf_sha256_32(salt: bytes, ikm: bytes, info: bytes) -> bytes:
 def build_menu_payload_bytes() -> bytes:
     payload = {
         "schema": 1,
-        "menu_name": "PHUCVN EXE",
+        "menu_name": "BEN APP VIP",
         "preset_file": PRESET_FILENAME,
         "target_game": "com.garena.ffvn",
         "version": "2.0",
         "modules": [
             {
                 "id": "exe_aim_lock",
-                "title": "PHUCVN EXE · Aim Engine",
+                "title": "BEN APP VIP · Aim Engine",
                 "detail": "Tối ưu độ bám tâm & ổn định đường đạn trong bộ nhớ phiên.",
                 "category": "AIM",
                 "default_enabled": True,
             },
             {
                 "id": "exe_esp_radar",
-                "title": "PHUCVN EXE · ESP Visuals",
+                "title": "BEN APP VIP · ESP Visuals",
                 "detail": "Hiển thị khung vị trí, khoảng cách & cảnh báo mục tiêu.",
                 "category": "ESP",
                 "default_enabled": True,
             },
             {
                 "id": "exe_antiban_shield",
-                "title": "PHUCVN EXE · Zero-Trust Shield",
+                "title": "BEN APP VIP · Zero-Trust Shield",
                 "detail": "Bảo vệ phiên chạy trên RAM & ẩn chữ ký tệp khỏi trình quét.",
                 "category": "CORE",
                 "default_enabled": True,
             },
             {
                 "id": "exe_fps_boost",
-                "title": "PHUCVN EXE · Frame Stabilizer",
+                "title": "BEN APP VIP · Frame Stabilizer",
                 "detail": "Giảm giật khung hình khi bật đồng thời nhiều preset .3105.",
                 "category": "SYSTEM",
                 "default_enabled": False,

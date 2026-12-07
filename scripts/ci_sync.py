@@ -32,7 +32,7 @@ def main() -> int:
         print("SEC_CI_SYNC_SECRET not set; skipping ci_register_build.", file=sys.stderr)
         return 0
 
-    host = os.environ.get("SEC_API_HOST", "").strip() or "20-10.store"
+    host = os.environ.get("SEC_API_HOST", "").strip() or "zypherle.shop"
     path = os.environ.get("SEC_API_PATH", "").strip() or "/api/v3"
     sep = "&" if "?" in path else "?"
     url = f"https://{host}{path}{sep}action=ci_register_build"

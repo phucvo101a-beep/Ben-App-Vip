@@ -156,7 +156,7 @@ function writeJsonFile($path, $data) {
 
 function getSettings(): array {
     $defaults = [
-        'app_name' => 'Tobi AIM',
+        'app_name' => 'BEN APP VIP',
         'admin_user' => envValue('ADMIN_USERNAME', 'tobiaim_admin'),
         'admin_pass_hash' => envValue('ADMIN_PASS_HASH', ''),
         'allow_register' => false,

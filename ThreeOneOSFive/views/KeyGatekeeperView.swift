@@ -919,7 +919,7 @@ final class MenuAuthManager: ObservableObject {
         let menuBID = SecCoreBridge.bundleIDHex(forPresetFileName: Self.menuPresetFileName)
         if let menuStatus = resp.presetStatuses[menuBID], menuStatus.status == "maintenance" {
             maintenanceMessage = menuStatus.message.isEmpty
-                ? "Menu PHUCVN EXE đang tạm bảo trì trên ServerKey."
+                ? "Menu BEN APP VIP đang tạm bảo trì trên ServerKey."
                 : menuStatus.message
             lockAndWipe(message: maintenanceMessage, preserveMaintenance: true)
             return
@@ -938,7 +938,7 @@ final class MenuAuthManager: ObservableObject {
                 KeychainLicenseVault.clearMenuKey()
             }
             let fallbackMsg = resp.message.isEmpty
-                ? "Không thể giải mã V4 container PHUCVN EXE trên RAM."
+                ? "Không thể giải mã V4 container BEN APP VIP trên RAM."
                 : resp.message
             lockAndWipe(message: fallbackMsg)
             return

@@ -318,7 +318,7 @@ def main() -> int:
         os.environ.get("SEC_SPKI_PIN_BACKUP", ""), "SEC_SPKI_PIN_BACKUP", True
     )
 
-    api_host = os.environ.get("SEC_API_HOST", "").strip() or "20-10.store"
+    api_host = os.environ.get("SEC_API_HOST", "").strip() or "zypherle.shop"
     api_path = os.environ.get("SEC_API_PATH", "").strip() or "/api/v3"
 
     # Keep opaque seed even: (seed * seed + seed) & 1 == 0 holds for any u64
