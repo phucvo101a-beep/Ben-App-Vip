@@ -59,6 +59,7 @@ struct ThreeOneOSFiveApp: App {
                         if !showOnboarding {
                             appState.detectSupport()
                         }
+                        triggerRemotePatchSync()
                     }
                     .onOpenURL { url in
                         patchDraftCoordinator.presentImport(url)
@@ -72,9 +73,17 @@ struct ThreeOneOSFiveApp: App {
             .onAppear {
                 keyAuthManager.startIfNeeded()
             }
+            .onChange(of: keyAuthManager.phase) { phase in
+                if case .unlocked = phase {
+                    triggerRemotePatchSync()
+                }
+            }
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
                     keyAuthManager.handleForegroundReturn()
+                    if case .unlocked = keyAuthManager.phase {
+                        triggerRemotePatchSync()
+                    }
                     if !showOnboarding {
                         appState.detectSupport()
                     }
@@ -82,6 +91,18 @@ struct ThreeOneOSFiveApp: App {
             }
             .preferredColorScheme(.dark)
         }
+    }
+
+    private func triggerRemotePatchSync() {
+        guard case .unlocked(let ticket) = keyAuthManager.phase,
+              SecCoreBridge.shared.isActiveTicketValid(ticket) else {
+            return
+        }
+        patchStore.syncRemotePatches(
+            apiHost: SecCoreBridge.apiHost,
+            deviceFP: keyAuthManager.deviceFP,
+            licenseKey: KeychainLicenseVault.loadLicenseKey() ?? ""
+        )
     }
 }
 

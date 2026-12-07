@@ -92,6 +92,8 @@ define('RATE_LIMITS_FILE', DATA_DIR . '/rate_limits.json');
 define('LOGIN_LIMITS_FILE', DATA_DIR . '/login_limits.json');
 define('BANNED_DEVICES_FILE', DATA_DIR . '/banned_devices.json');
 define('MASTER_SESSION_FILE', DATA_DIR . '/master_session.json');
+define('REMOTE_PATCHES_FILE', DATA_DIR . '/remote_patches.json');
+define('REMOTE_PATCHES_DIR', DATA_DIR . '/patches');
 
 if (!file_exists(DATA_DIR)) {
     @mkdir(DATA_DIR, 0750, true);
@@ -1091,4 +1093,90 @@ function getOptionalPdo(): ?PDO {
         $pdo = null;
     }
     return $pdo;
+}
+
+function getRemotePatches(): array {
+    $list = readJsonFile(REMOTE_PATCHES_FILE, []);
+    return is_array($list) ? array_values($list) : [];
+}
+
+function saveRemotePatches(array $patches): bool {
+    return writeJsonFile(REMOTE_PATCHES_FILE, array_values($patches));
+}
+
+function ensureRemotePatchesDir(): bool {
+    if (!is_dir(REMOTE_PATCHES_DIR)) {
+        return @mkdir(REMOTE_PATCHES_DIR, 0755, true);
+    }
+    return true;
+}
+
+function remotePatchStoragePath(string $storageName): ?string {
+    $clean = basename(trim($storageName));
+    if ($clean === '' || !preg_match('/^[a-zA-Z0-9._-]+\.3105$/', $clean)) {
+        return null;
+    }
+    return REMOTE_PATCHES_DIR . '/' . $clean;
+}
+
+function authorizeRemotePatchRequest(array $req): array {
+    $pkg = trim((string)($req['pkg'] ?? 'com.apple.mobile.MobileHouseArrest'));
+    $fpHex = strtolower(trim((string)($req['fp'] ?? '')));
+    $rawKey = trim((string)($req['key'] ?? ''));
+
+    $settings = getSettings();
+    $policy = resolvePackagePolicy($settings, $pkg);
+    if (empty($policy['server_open'])) {
+        return [403, ['ok' => false, 'error' => 'Server is closed']];
+    }
+    if ($fpHex !== '' && findActiveBannedDevice($fpHex) !== null) {
+        return [403, ['ok' => false, 'error' => 'Device is banned']];
+    }
+    if (!empty($settings['require_key'])) {
+        if ($rawKey === '') {
+            return [403, ['ok' => false, 'error' => 'License key required']];
+        }
+        $now = time();
+        $matched = null;
+        foreach (getKeys() as $rec) {
+            if (strcasecmp(trim((string)($rec['key'] ?? '')), $rawKey) === 0) {
+                $matched = $rec;
+                break;
+            }
+        }
+        if ($matched === null) {
+            return [403, ['ok' => false, 'error' => 'Invalid license key']];
+        }
+        normalizeKey($matched);
+        $status = strtolower((string)($matched['status'] ?? 'active'));
+        if (in_array($status, ['banned', 'disabled', 'revoked'], true)) {
+            return [403, ['ok' => false, 'error' => 'License key revoked']];
+        }
+        $expTs = intval($matched['expiry_ts'] ?? 0);
+        if ($expTs === 0 && !empty($matched['expiry_date']) && $matched['expiry_date'] !== 'permanent') {
+            $parsed = strtotime((string)$matched['expiry_date']);
+            if ($parsed !== false) $expTs = $parsed;
+        }
+        if ($expTs > 0 && $now >= $expTs) {
+            return [403, ['ok' => false, 'error' => 'License key expired']];
+        }
+        $boundPkgs = $matched['bound_packages'] ?? [];
+        if (!empty($boundPkgs) && !in_array($pkg, $boundPkgs, true)) {
+            return [403, ['ok' => false, 'error' => 'Key not permitted for package']];
+        }
+        if ($fpHex !== '' && !empty($matched['devices']) && is_array($matched['devices'])) {
+            $foundDevice = false;
+            foreach ($matched['devices'] as $dev) {
+                if (strcasecmp((string)($dev['hwid'] ?? ''), $fpHex) === 0) {
+                    $foundDevice = true;
+                    break;
+                }
+            }
+            $maxDev = intval($matched['max_devices'] ?? 1);
+            if (!$foundDevice && $maxDev > 0 && count($matched['devices']) >= $maxDev) {
+                return [403, ['ok' => false, 'error' => 'Device limit reached']];
+            }
+        }
+    }
+    return [200, ['ok' => true]];
 }

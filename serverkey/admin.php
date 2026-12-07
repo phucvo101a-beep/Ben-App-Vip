@@ -303,7 +303,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         $keys = getKeys();
         $createdKeys = [];
         for ($k = 0; $k < $qty; $k++) {
-            $keyCode = 'PHUCVN-' . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
+            $keyCode = 'BENAPPVIP-' . $prefix . strtoupper(substr(bin2hex(random_bytes(3)), 0, 4) . '-' . substr(bin2hex(random_bytes(3)), 0, 4));
             $keys[] = [
                 'key' => $keyCode,
                 'duration' => $duration, // 1h, 1d, 7d, 30d, permanent
@@ -647,6 +647,132 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         }
     }
 
+    // 10c. Quản lý & Upload File Mod Online (.3105 OTA)
+    elseif ($act === 'upload_remote_patch') {
+        $fileInfo = $_FILES['patch_file'] ?? null;
+        $replaceId = trim((string)($_POST['replace_id'] ?? ''));
+        $displayName = trim((string)($_POST['display_name'] ?? ''));
+        $gameCategory = strtolower(trim((string)($_POST['game_category'] ?? 'ffvn')));
+        if (!in_array($gameCategory, ['ffvn', 'ffth', 'ffmax'], true)) $gameCategory = 'ffvn';
+        $category = strtolower(trim((string)($_POST['category'] ?? 'aim')));
+        if (!in_array($category, ['aim', 'esp', 'modskin'], true)) $category = 'aim';
+        $author = trim((string)($_POST['author'] ?? 'BEN APP VIP'));
+        if ($author === '') $author = 'BEN APP VIP';
+        $autoApply = !empty($_POST['auto_apply']);
+        $enabled = !empty($_POST['enabled']);
+
+        if (!$fileInfo || ($fileInfo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($fileInfo['tmp_name'])) {
+            $error = 'Vui lòng chọn file .3105 hợp lệ để upload.';
+        } else {
+            $origName = basename((string)($fileInfo['name'] ?? 'patch.3105'));
+            $size = intval($fileInfo['size'] ?? 0);
+            $fh = @fopen($fileInfo['tmp_name'], 'rb');
+            $magic = $fh ? fread($fh, 10) : '';
+            if ($fh) fclose($fh);
+            if (strtolower(pathinfo($origName, PATHINFO_EXTENSION)) !== '3105' || $size <= 10 || $size > 64 * 1024 * 1024 || $magic !== "3105PATCH\0") {
+                $error = 'File không phải định dạng gói .3105 hợp lệ (hoặc vượt 64MB).';
+            } elseif (!ensureRemotePatchesDir()) {
+                $error = 'Không thể tạo thư mục lưu trữ file .3105 trên server.';
+            } else {
+                $sha256 = hash_file('sha256', $fileInfo['tmp_name']);
+                $patches = getRemotePatches();
+                $targetIdx = null;
+                if ($replaceId !== '') {
+                    foreach ($patches as $idx => $existing) {
+                        if ((string)($existing['id'] ?? '') === $replaceId) {
+                            $targetIdx = $idx;
+                            break;
+                        }
+                    }
+                }
+                $patchId = $targetIdx !== null ? (string)$patches[$targetIdx]['id'] : bin2hex(random_bytes(8));
+                $storageName = $patchId . '.3105';
+                $destPath = remotePatchStoragePath($storageName);
+                if ($destPath === null || !@move_uploaded_file($fileInfo['tmp_name'], $destPath)) {
+                    $error = 'Không thể lưu file .3105 lên server.';
+                } else {
+                    if ($displayName === '') {
+                        $displayName = pathinfo($origName, PATHINFO_FILENAME);
+                    }
+                    $version = $targetIdx !== null ? (intval($patches[$targetIdx]['version'] ?? 1) + 1) : 1;
+                    $record = [
+                        'id' => $patchId,
+                        'file_name' => $origName,
+                        'display_name' => $displayName,
+                        'game_category' => $gameCategory,
+                        'category' => $category,
+                        'author' => $author,
+                        'version' => $version,
+                        'sha256' => $sha256,
+                        'size' => $size,
+                        'storage_name' => $storageName,
+                        'enabled' => $enabled,
+                        'auto_apply' => $autoApply,
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ];
+                    if ($targetIdx !== null) {
+                        $patches[$targetIdx] = $record;
+                        $msg = "Đã cập nhật file {$displayName} (v{$version}) — app sẽ tự tải và áp dụng bản mới.";
+                    } else {
+                        array_unshift($patches, $record);
+                        $msg = "Đã thêm file {$displayName} (v1) lên ServerKey — app sẽ tự tải về.";
+                    }
+                    saveRemotePatches($patches);
+                    addLog('REMOTE_PATCH_UPLOAD', $actor, "{$displayName} ({$origName}) v{$version} auto=" . ($autoApply ? '1' : '0'));
+                }
+            }
+        }
+    }
+
+    elseif ($act === 'toggle_remote_patch') {
+        $patchId = trim((string)($_POST['patch_id'] ?? ''));
+        $patches = getRemotePatches();
+        foreach ($patches as &$rp) {
+            if ((string)($rp['id'] ?? '') === $patchId) {
+                $rp['enabled'] = empty($rp['enabled']);
+                $rp['updated_at'] = date('Y-m-d H:i:s');
+                $msg = !empty($rp['enabled']) ? "Đã bật phát hành file {$rp['display_name']}." : "Đã ẩn file {$rp['display_name']} khỏi app.";
+                break;
+            }
+        }
+        unset($rp);
+        saveRemotePatches($patches);
+    }
+
+    elseif ($act === 'toggle_remote_patch_auto') {
+        $patchId = trim((string)($_POST['patch_id'] ?? ''));
+        $patches = getRemotePatches();
+        foreach ($patches as &$rp) {
+            if ((string)($rp['id'] ?? '') === $patchId) {
+                $rp['auto_apply'] = empty($rp['auto_apply']);
+                $rp['version'] = intval($rp['version'] ?? 1) + 1;
+                $rp['updated_at'] = date('Y-m-d H:i:s');
+                $msg = !empty($rp['auto_apply']) ? "Đã bật Tự động áp dụng cho {$rp['display_name']}." : "Đã tắt Tự động áp dụng cho {$rp['display_name']}.";
+                break;
+            }
+        }
+        unset($rp);
+        saveRemotePatches($patches);
+    }
+
+    elseif ($act === 'delete_remote_patch') {
+        $patchId = trim((string)($_POST['patch_id'] ?? ''));
+        $patches = getRemotePatches();
+        $kept = [];
+        foreach ($patches as $rp) {
+            if ((string)($rp['id'] ?? '') === $patchId) {
+                $p = remotePatchStoragePath((string)($rp['storage_name'] ?? ''));
+                if ($p !== null && is_file($p)) {
+                    @unlink($p);
+                }
+                $msg = "Đã xóa file {$rp['display_name']} khỏi ServerKey.";
+                continue;
+            }
+            $kept[] = $rp;
+        }
+        saveRemotePatches($kept);
+    }
+
     // 10b. Quản lý trạng thái Đang ổn định / Bảo trì cho từng file mod preset (.3105)
     elseif ($act === 'save_preset_policies') {
         $statusesIn = is_array($_POST['preset_status'] ?? null) ? $_POST['preset_status'] : [];
@@ -762,7 +888,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         $tabParam = 'usersTab';
     } elseif (in_array($act, ['update_settings', 'reset_master_hwid'])) {
         $tabParam = 'settingsTab';
-    } elseif (in_array($act, ['update_security_policy', 'upsert_package_policy', 'delete_package_policy', 'save_preset_policies', 'add_build_manifest', 'toggle_manifest_revoke', 'delete_manifest', 'ban_device', 'unban_device'])) {
+    } elseif (in_array($act, ['update_security_policy', 'upsert_package_policy', 'delete_package_policy', 'upload_remote_patch', 'toggle_remote_patch', 'toggle_remote_patch_auto', 'delete_remote_patch', 'save_preset_policies', 'add_build_manifest', 'toggle_manifest_revoke', 'delete_manifest', 'ban_device', 'unban_device'])) {
         $tabParam = 'securityTab';
     }
 
@@ -774,6 +900,7 @@ $allUsers = getUsers();
 $allKeys = getKeys();
 $allLogs = readJsonFile(LOGS_FILE, []);
 $allManifests = getBuildManifests();
+$allRemotePatches = getRemotePatches();
 $presetPoliciesView = CoreEngine::resolvePresetPolicies($settings);
 $allBannedDevices = getBannedDevices();
 $bannedHwidMap = [];
@@ -1244,7 +1371,7 @@ foreach ($allKeys as $k) {
 
                             <div class="form-group" style="margin-bottom: 10px;">
                                 <label class="form-label">Mã Key Lẻ Cần Cộng Giờ</label>
-                                <input type="text" id="singleExtendKeyInput" name="key" list="extendableKeysDatalist" class="form-input" placeholder="Nhập hoặc chọn mã PHUCVN-..." required autocomplete="off" style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #22d3ee;">
+                                <input type="text" id="singleExtendKeyInput" name="key" list="extendableKeysDatalist" class="form-input" placeholder="Nhập hoặc chọn mã BENAPPVIP-..." required autocomplete="off" style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #22d3ee;">
                                 <datalist id="extendableKeysDatalist">
                                     <?php foreach (array_reverse($allKeys) as $optK):
                                         if (isKeyPermanentRecord($optK)) continue;
@@ -1680,6 +1807,138 @@ foreach ($allKeys as $k) {
                                                 <?= csrfField() ?>
                                                 <input type="hidden" name="action" value="delete_package_policy">
                                                 <input type="hidden" name="package_id" value="<?= htmlspecialchars($pkgKey) ?>">
+                                                <button type="submit" class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="content-card">
+                <div class="card-header">
+                    <span class="card-title"><i class="fa-solid fa-cloud-arrow-up"></i> Cập Nhật & Phát Hành File Mod Online (.3105 OTA)</span>
+                </div>
+                <p style="font-size:13px;color:var(--text-muted);margin:0 0 14px 0;">
+                    Upload file <code>.3105</code> lên ServerKey — ứng dụng <strong>Ben App Vip</strong> trên iOS sẽ tự động tải về và hiện trong danh sách mod (nếu tích <strong>Tự động áp dụng</strong>, app sẽ tự áp dụng luôn khi đồng bộ).
+                </p>
+                <form method="POST" enctype="multipart/form-data" style="margin-bottom:18px;padding:14px;background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.08);border-radius:var(--radius-md);">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="upload_remote_patch">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Chọn File .3105</label>
+                            <input type="file" name="patch_file" accept=".3105" class="form-input" required>
+                        </div>
+                        <div>
+                            <label class="form-label">Tên Hiển Thị Trên App</label>
+                            <input type="text" name="display_name" class="form-input" placeholder="VD: AIM HEAD VIP V2 (để trống lấy tên file)">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Game Đích</label>
+                            <select name="game_category" class="form-input">
+                                <option value="ffvn">FFVN (Free Fire VN)</option>
+                                <option value="ffth">FFTH (Free Fire Thường)</option>
+                                <option value="ffmax">FFMAX (Free Fire MAX)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Nhóm Tính Năng</label>
+                            <select name="category" class="form-input">
+                                <option value="aim">AIM</option>
+                                <option value="esp">ESP</option>
+                                <option value="modskin">MODSKIN</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Tác Giả</label>
+                            <input type="text" name="author" class="form-input" value="BEN APP VIP">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Cập Nhật Đè File Cũ (Nếu Có)</label>
+                            <select name="replace_id" class="form-input">
+                                <option value="">+ Thêm mới hoàn toàn</option>
+                                <?php foreach ($allRemotePatches as $rp): ?>
+                                    <option value="<?= htmlspecialchars($rp['id']) ?>">
+                                        Cập nhật: <?= htmlspecialchars($rp['display_name']) ?> (<?= strtoupper($rp['game_category'] ?? 'ffvn') ?> · v<?= intval($rp['version'] ?? 1) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div style="display:flex;gap:18px;align-items:center;padding-top:22px;flex-wrap:wrap;">
+                            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                                <input type="checkbox" name="enabled" value="1" checked> Bật trên app
+                            </label>
+                            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                                <input type="checkbox" name="auto_apply" value="1" checked> Tự động áp dụng ngay trên app
+                            </label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:6px;">
+                        <i class="fa-solid fa-upload"></i> Upload & Phát Hành File .3105
+                    </button>
+                </form>
+
+                <?php if (!empty($allRemotePatches)): ?>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>TÊN MOD / FILE</th>
+                                    <th>GAME / NHÓM</th>
+                                    <th>PHIÊN BẢN</th>
+                                    <th>TRẠNG THÁI</th>
+                                    <th>TỰ ĐỘNG ÁP DỤNG</th>
+                                    <th>THAO TÁC</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($allRemotePatches as $rp): ?>
+                                    <tr>
+                                        <td>
+                                            <strong><?= htmlspecialchars($rp['display_name']) ?></strong>
+                                            <div style="font-size:11px;color:var(--text-muted);">
+                                                <?= htmlspecialchars($rp['file_name']) ?> · <?= round(intval($rp['size'] ?? 0) / 1024, 1) ?> KB
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge"><?= strtoupper(htmlspecialchars($rp['game_category'] ?? 'ffvn')) ?></span>
+                                            <span class="badge"><?= strtoupper(htmlspecialchars($rp['category'] ?? 'aim')) ?></span>
+                                        </td>
+                                        <td><code>v<?= intval($rp['version'] ?? 1) ?></code></td>
+                                        <td>
+                                            <?= !empty($rp['enabled'])
+                                                ? '<span class="badge badge-active">Đang phát hành</span>'
+                                                : '<span class="badge badge-blocked">Đang ẩn</span>' ?>
+                                        </td>
+                                        <td>
+                                            <form method="POST" style="display:inline;">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="toggle_remote_patch_auto">
+                                                <input type="hidden" name="patch_id" value="<?= htmlspecialchars($rp['id']) ?>">
+                                                <button type="submit" class="btn btn-sm <?= !empty($rp['auto_apply']) ? 'btn-success' : '' ?>">
+                                                    <?= !empty($rp['auto_apply']) ? 'BẬT (Auto Apply)' : 'TẮT (Thủ công)' ?>
+                                                </button>
+                                            </form>
+                                        </td>
+                                        <td style="white-space:nowrap;">
+                                            <form method="POST" style="display:inline;">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="toggle_remote_patch">
+                                                <input type="hidden" name="patch_id" value="<?= htmlspecialchars($rp['id']) ?>">
+                                                <button type="submit" class="btn btn-sm"><?= !empty($rp['enabled']) ? 'Ẩn' : 'Bật' ?></button>
+                                            </form>
+                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Xóa file này khỏi ServerKey?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="delete_remote_patch">
+                                                <input type="hidden" name="patch_id" value="<?= htmlspecialchars($rp['id']) ?>">
                                                 <button type="submit" class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
                                             </form>
                                         </td>

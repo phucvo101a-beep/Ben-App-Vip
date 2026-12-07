@@ -67,6 +67,7 @@ final class PatchProjectStore: ObservableObject {
     @Published private(set) var loadingGameCategories: Set<PatchGameCategory> = []
     @Published private(set) var loadedGameCategories: Set<PatchGameCategory> = []
     @Published private(set) var isBusy = false
+    @Published private(set) var isSyncingRemote = false
     @Published var passwordRequest: PatchPasswordRequest?
     @Published var pendingForceRestore: PendingForceRestore?
     @Published var alert: PatchStoreAlert?
@@ -81,6 +82,7 @@ final class PatchProjectStore: ObservableObject {
 
     private var pendingUnlock: PendingUnlock?
     private var reloadGeneration = 0
+    private var lastRemoteSyncAt: Date = .distantPast
 
     init() {
         isBusy = true
@@ -104,6 +106,81 @@ final class PatchProjectStore: ObservableObject {
             }
             let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
             await self?.applyReload(loadedItems, activeIDs: activeIDs, generation: generation)
+        }
+    }
+
+    func syncRemotePatches(
+        apiHost: String,
+        deviceFP: String,
+        licenseKey: String,
+        force: Bool = false,
+        showFeedback: Bool = false
+    ) {
+        guard !isSyncingRemote else { return }
+        if !force, Date().timeIntervalSince(lastRemoteSyncAt) < 20 {
+            return
+        }
+        isSyncingRemote = true
+        lastRemoteSyncAt = Date()
+        let currentItems = items
+        let seededCategories = loadedGameCategories.isEmpty ? [.ffvn] : Array(loadedGameCategories)
+
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                let outcome = try await RemotePatchSyncService.sync(
+                    apiHost: apiHost,
+                    deviceFP: deviceFP,
+                    licenseKey: licenseKey,
+                    existingItems: currentItems
+                )
+                var loadedItems: [PatchLibraryItem] = []
+                for category in seededCategories {
+                    loadedItems = PatchProjectLibrary.load(seeding: category)
+                }
+                let activeIDs = Self.computeActiveProjectIDs(from: loadedItems)
+                await self?.finishRemoteSync(
+                    loadedItems: loadedItems,
+                    activeIDs: activeIDs,
+                    outcome: outcome,
+                    showFeedback: showFeedback
+                )
+            } catch {
+                log("remote_patch: sync failed: \(error.localizedDescription)")
+                await self?.failRemoteSync(showFeedback: showFeedback)
+            }
+        }
+    }
+
+    private func finishRemoteSync(
+        loadedItems: [PatchLibraryItem],
+        activeIDs: Set<UUID>,
+        outcome: RemotePatchSyncOutcome,
+        showFeedback: Bool
+    ) {
+        isSyncingRemote = false
+        reloadGeneration += 1
+        items = loadedItems
+        activeProjectIDs = activeIDs
+        if showFeedback {
+            if outcome.hasLibraryChanges {
+                alert = PatchStoreAlert(
+                    titleKey: "common.done",
+                    messageKey: "patch.remote_synced_message",
+                    messageArgument: "\(outcome.downloadedCount + outcome.autoAppliedCount)"
+                )
+            } else {
+                alert = PatchStoreAlert(
+                    titleKey: "common.done",
+                    messageKey: "patch.remote_up_to_date"
+                )
+            }
+        }
+    }
+
+    private func failRemoteSync(showFeedback: Bool) {
+        isSyncingRemote = false
+        if showFeedback {
+            present(.remoteImportFailed)
         }
     }
 

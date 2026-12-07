@@ -288,17 +288,37 @@ struct PatchLibraryItem: Identifiable {
         PatchPackageCodec.isWorkspaceSchemaVersion(summary.schemaVersion)
     }
     var gameCategory: PatchGameCategory {
-        BundledPatchCatalog.gameCategory(for: self)
+        if let entry = BundledPatchCatalog.entry(for: id) {
+            return entry.gameCategory
+        }
+        if let remote = RemotePatchCatalog.entry(for: id),
+           let parsed = PatchGameCategory(rawValue: remote.gameCategory) {
+            return parsed
+        }
+        return BundledPatchCatalog.gameCategory(for: self)
     }
     var category: PatchLibraryCategory? {
-        BundledPatchCatalog.category(for: self)
+        if let entry = BundledPatchCatalog.entry(for: id) {
+            return entry.category
+        }
+        if let remote = RemotePatchCatalog.entry(for: id),
+           let parsed = PatchLibraryCategory(rawValue: remote.category) {
+            return parsed
+        }
+        return BundledPatchCatalog.category(for: self)
     }
     func displayName(fallback: String) -> String {
-        BundledPatchCatalog.entry(for: id)?.displayName ?? project?.name ?? fallback
+        BundledPatchCatalog.entry(for: id)?.displayName
+            ?? RemotePatchCatalog.entry(for: id)?.displayName
+            ?? project?.name
+            ?? fallback
     }
     var displayAuthor: String? {
         if BundledPatchCatalog.entry(for: id) != nil {
             return "BEN APP VIP"
+        }
+        if let remoteAuthor = RemotePatchCatalog.entry(for: id)?.author, !remoteAuthor.isEmpty {
+            return remoteAuthor
         }
         guard let author = project?.author, !author.isEmpty else { return nil }
         return author

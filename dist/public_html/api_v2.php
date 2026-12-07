@@ -104,6 +104,76 @@ function dispatchToRustCore(string $action, array $payload): ?array {
 }
 
 try {
+    if ($action === 'remote_patches_manifest') {
+        [$authCode, $authBody] = authorizeRemotePatchRequest($payload);
+        if ($authCode !== 200) {
+            http_response_code($authCode);
+            echo json_encode($authBody, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $out = [];
+        foreach (getRemotePatches() as $rp) {
+            if (empty($rp['enabled'])) {
+                continue;
+            }
+            $storagePath = remotePatchStoragePath((string)($rp['storage_name'] ?? ''));
+            if ($storagePath === null || !is_file($storagePath)) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string)$rp['id'],
+                'file_name' => (string)$rp['file_name'],
+                'display_name' => (string)$rp['display_name'],
+                'game_category' => (string)($rp['game_category'] ?? 'ffvn'),
+                'category' => (string)($rp['category'] ?? 'aim'),
+                'author' => (string)($rp['author'] ?? 'BEN APP VIP'),
+                'version' => intval($rp['version'] ?? 1),
+                'sha256' => (string)($rp['sha256'] ?? ''),
+                'size' => intval(@filesize($storagePath) ?: ($rp['size'] ?? 0)),
+                'auto_apply' => !empty($rp['auto_apply']),
+                'updated_at' => (string)($rp['updated_at'] ?? ''),
+            ];
+        }
+        http_response_code(200);
+        echo json_encode(['ok' => true, 'patches' => $out], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'remote_patch_download') {
+        [$authCode, $authBody] = authorizeRemotePatchRequest($payload);
+        if ($authCode !== 200) {
+            http_response_code($authCode);
+            echo json_encode($authBody, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $patchId = trim((string)($payload['id'] ?? ''));
+        $found = null;
+        foreach (getRemotePatches() as $rp) {
+            if ((string)($rp['id'] ?? '') === $patchId && !empty($rp['enabled'])) {
+                $found = $rp;
+                break;
+            }
+        }
+        if ($found === null) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Patch not found']);
+            exit;
+        }
+        $storagePath = remotePatchStoragePath((string)($found['storage_name'] ?? ''));
+        if ($storagePath === null || !is_file($storagePath)) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Patch file missing']);
+            exit;
+        }
+        $size = filesize($storagePath);
+        header('Content-Type: application/octet-stream');
+        header('Content-Length: ' . $size);
+        header('X-Patch-SHA256: ' . (string)($found['sha256'] ?? ''));
+        header('X-Patch-Version: ' . intval($found['version'] ?? 1));
+        readfile($storagePath);
+        exit;
+    }
+
     if (!in_array($action, ['v3', 'ci_register_build'], true)) {
         http_response_code(404);
         echo json_encode(['error' => 'Unsupported endpoint']);

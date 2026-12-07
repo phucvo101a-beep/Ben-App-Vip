@@ -222,7 +222,37 @@ struct PatchProjectsView: View {
             .toolbarBackground(AppTheme.pageBackground.opacity(0.94), for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        store.syncRemotePatches(
+                            apiHost: SecCoreBridge.apiHost,
+                            deviceFP: keyAuthManager.deviceFP,
+                            licenseKey: KeychainLicenseVault.loadLicenseKey() ?? "",
+                            force: true,
+                            showFeedback: true
+                        )
+                    } label: {
+                        if store.isSyncingRemote {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "icloud.and.arrow.down")
+                        }
+                    }
+                    .disabled(store.isSyncingRemote)
+                    .accessibilityLabel(language.text("projects.sync_server"))
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
+                        Button {
+                            store.syncRemotePatches(
+                                apiHost: SecCoreBridge.apiHost,
+                                deviceFP: keyAuthManager.deviceFP,
+                                licenseKey: KeychainLicenseVault.loadLicenseKey() ?? "",
+                                force: true,
+                                showFeedback: true
+                            )
+                        } label: {
+                            Label(language.text("projects.sync_server"), systemImage: "icloud.and.arrow.down")
+                        }
                         Button {
                             showCreate = true
                         } label: {
@@ -339,6 +369,11 @@ struct PatchProjectsView: View {
             .onAppear {
                 reloadWallpaperPackages()
                 consumeExternalImport()
+                store.syncRemotePatches(
+                    apiHost: SecCoreBridge.apiHost,
+                    deviceFP: keyAuthManager.deviceFP,
+                    licenseKey: KeychainLicenseVault.loadLicenseKey() ?? ""
+                )
 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains(
                     "--simulate-wallpaper-detail"

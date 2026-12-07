@@ -718,3 +718,6 @@
 "menu.no_custom_files" = "추가한 .3105 메뉴 패키지가 아래에 표시됩니다.";
 "menu.toggle_active" = "켜짐 · 적용됨";
 "menu.toggle_inactive" = "꺼짐 · 켜서 적용";
+"projects.sync_server" = "ServerKey에서 파일 동기화";
+"patch.remote_synced_message" = "ServerKey에서 %@개의 항목을 동기화하고 업데이트했습니다.";
+"patch.remote_up_to_date" = "ServerKey의 모든 파일이 이미 최신 상태입니다.";

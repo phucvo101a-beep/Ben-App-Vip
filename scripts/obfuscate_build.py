@@ -159,12 +159,14 @@ def generate_swift_config(
     opaque_seed: int,
     ed25519_pub: bytes,
     v4_tag: bytes,
+    api_host: str,
     sym_map: dict[str, str],
 ) -> None:
     ea, eb = xor_split_32(ed25519_pub)
     ta = list(os.urandom(4))
     tb = [v4_tag[i] ^ ta[i] for i in range(4)]
 
+    host_mask, host_enc = xor_mask_bytes(api_host.encode("utf-8"))
     swift_defs = {}
     for k, v in sym_map.items():
         m, enc = xor_mask_bytes(v.encode("utf-8"))
@@ -175,6 +177,7 @@ def generate_swift_config(
 enum GeneratedSecurityConfig {{
     static let enforceStrictCrypto: Bool = {"true" if enforce_strict else "false"}
     static let opaqueSeed: UInt64 = 0x{opaque_seed:016X}
+    static let apiHost: String = _d({fmt_u8_array(host_enc)}, mask: 0x{host_mask:02X})
 
     static let ed25519ShareA: [UInt8] = {fmt_u8_array(ea)}
     static let ed25519ShareB: [UInt8] = {fmt_u8_array(eb)}
@@ -364,6 +367,7 @@ def main() -> int:
         opaque_seed=opaque_seed,
         ed25519_pub=ed25519_pub,
         v4_tag=v4_tag,
+        api_host=api_host,
         sym_map=sym_map,
     )
     obfuscate_swift_security_files(root)

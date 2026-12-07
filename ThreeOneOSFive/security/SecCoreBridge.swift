@@ -67,6 +67,7 @@ struct SecAuthResponse {
 
 final class SecCoreBridge {
     static let shared = SecCoreBridge()
+    static var apiHost: String { GeneratedSecurityConfig.apiHost }
 
     private typealias FnNoArgRetStr = @convention(c) () -> UnsafeMutablePointer<CChar>?
     private typealias FnStrArgRetStr = @convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?

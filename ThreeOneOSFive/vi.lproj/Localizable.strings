@@ -723,3 +723,6 @@
 "menu.no_custom_files" = "Tệp .3105 thuộc Menu bạn nhập thêm sẽ hiển thị ở bên dưới.";
 "menu.toggle_active" = "Đang bật · Đã áp dụng";
 "menu.toggle_inactive" = "Đã tắt · Gạt để áp dụng";
+"projects.sync_server" = "Đồng bộ file từ ServerKey";
+"patch.remote_synced_message" = "Đã tải và cập nhật %@ thay đổi từ ServerKey.";
+"patch.remote_up_to_date" = "Tất cả file từ ServerKey đều đã là bản mới nhất.";

@@ -718,3 +718,6 @@
 "menu.no_custom_files" = "Imported .3105 menu packs will appear below.";
 "menu.toggle_active" = "Active · Applied";
 "menu.toggle_inactive" = "Off · Toggle to apply";
+"projects.sync_server" = "Sync Files from ServerKey";
+"patch.remote_synced_message" = "Synced and updated %@ items from ServerKey.";
+"patch.remote_up_to_date" = "All ServerKey files are already up to date.";
