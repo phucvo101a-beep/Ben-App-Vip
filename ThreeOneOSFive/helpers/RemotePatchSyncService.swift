@@ -148,12 +148,20 @@ enum RemotePatchSyncService {
                 }
 
                 let decoded = try decodeRemotePackage(data: data, summary: summary)
-                try PatchProjectLibrary.installImportedPackage(
-                    data: data,
-                    decoded: decoded,
-                    summary: summary,
-                    existingURL: existingByPackageID[summary.packageID]?.packageURL
-                )
+                if let decoded {
+                    try PatchProjectLibrary.installImportedPackage(
+                        data: data,
+                        decoded: decoded,
+                        summary: summary,
+                        existingURL: existingByPackageID[summary.packageID]?.packageURL
+                    )
+                } else {
+                    _ = try PatchProjectLibrary.save(
+                        data: data,
+                        projectName: remote.displayName,
+                        existingURL: existingByPackageID[summary.packageID]?.packageURL
+                    )
+                }
                 downloadedCount += 1
 
                 var appliedVersion = oldRecord?.appliedAutoVersion
