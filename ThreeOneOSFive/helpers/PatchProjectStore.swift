@@ -189,6 +189,10 @@ final class PatchProjectStore: ObservableObject {
         loadingGameCategories.contains(category)
     }
 
+    func hasLoadedGameCategory(_ category: PatchGameCategory) -> Bool {
+        loadedGameCategories.contains(category)
+    }
+
     func loadBundledCategory(_ category: PatchGameCategory) {
         guard !loadedGameCategories.contains(category),
               !loadingGameCategories.contains(category) else {

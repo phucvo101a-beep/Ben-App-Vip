@@ -2143,6 +2143,12 @@ foreach ($allKeys as $k) {
                             </button>
                         </div>
                     </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                        <button type="button" class="btn btn-sm preset-feat-btn active" data-feat="all" onclick="switchPresetFeature('all', this)" style="background:rgba(147,51,234,0.35);color:#fff;border:1px solid rgba(168,85,247,0.5);">Tất cả</button>
+                        <button type="button" class="btn btn-sm preset-feat-btn" data-feat="aim" onclick="switchPresetFeature('aim', this)" style="background:rgba(255,255,255,0.06);color:#cbd5e1;">AIM</button>
+                        <button type="button" class="btn btn-sm preset-feat-btn" data-feat="esp" onclick="switchPresetFeature('esp', this)" style="background:rgba(255,255,255,0.06);color:#cbd5e1;">ESP</button>
+                        <button type="button" class="btn btn-sm preset-feat-btn" data-feat="modskin" onclick="switchPresetFeature('modskin', this)" style="background:rgba(255,255,255,0.06);color:#cbd5e1;">MODSKIN</button>
+                    </div>
 
                     <?php foreach ($presetGroupMeta as $gKey => $gMeta): ?>
                         <div id="presetPane_<?= $gKey ?>" class="preset-cat-pane" style="display: <?= $gKey === 'ffvn' ? 'block' : 'none' ?>;">
@@ -2164,8 +2170,16 @@ foreach ($allKeys as $k) {
                                             $isMaint = ($pItem['status'] === 'maintenance');
                                             $isRemovedFromApp = isset($removedBundledSet[$pFile]);
                                             $rawMsg = trim((string)(($settings['preset_policies'][$pFile]['message'] ?? '')));
+                                            $pLower = strtolower($pFile . ' ' . $pLabel);
+                                            if (str_contains($pLower, 'modskin')) {
+                                                $pFeat = 'modskin';
+                                            } elseif (str_contains($pLower, 'aim') || str_contains($pLower, 'check_r8') || str_contains($pLower, 'check r8')) {
+                                                $pFeat = 'aim';
+                                            } else {
+                                                $pFeat = 'esp';
+                                            }
                                         ?>
-                                            <tr style="<?= $isRemovedFromApp ? 'opacity:0.58;' : '' ?>">
+                                            <tr class="preset-item-row" data-feat="<?= $pFeat ?>" style="<?= $isRemovedFromApp ? 'opacity:0.58;' : '' ?>">
                                                 <td>
                                                     <strong><?= htmlspecialchars($pLabel) ?></strong>
                                                     <div style="font-size:11px;color:var(--text-muted);"><?= htmlspecialchars($pFile) ?></div>
@@ -2807,6 +2821,32 @@ foreach ($allKeys as $k) {
             try {
                 localStorage.setItem('admin_preset_cat', catKey);
             } catch (e) {}
+            applyPresetFeatureFilter();
+        }
+
+        var activePresetFeature = 'all';
+        function switchPresetFeature(feat, btn) {
+            activePresetFeature = feat;
+            document.querySelectorAll('.preset-feat-btn').forEach(function(el) {
+                el.classList.remove('active');
+                el.style.background = 'rgba(255,255,255,0.06)';
+                el.style.color = '#cbd5e1';
+                el.style.border = 'none';
+            });
+            if (btn) {
+                btn.classList.add('active');
+                btn.style.background = 'rgba(147,51,234,0.35)';
+                btn.style.color = '#fff';
+                btn.style.border = '1px solid rgba(168,85,247,0.5)';
+            }
+            applyPresetFeatureFilter();
+        }
+
+        function applyPresetFeatureFilter() {
+            document.querySelectorAll('.preset-item-row').forEach(function(row) {
+                var f = row.getAttribute('data-feat') || 'aim';
+                row.style.display = (activePresetFeature === 'all' || f === activePresetFeature) ? '' : 'none';
+            });
         }
 
         function bulkSetActivePresetCategory(targetStatus) {

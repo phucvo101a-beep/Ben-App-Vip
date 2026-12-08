@@ -56,12 +56,7 @@ struct PatchProjectsView: View {
     }
 
     private var visibleFeatureCategories: [PatchLibraryCategory] {
-        PatchLibraryCategory.allCases.filter { category in
-            if category == .modskin {
-                return selectedGameCategory == .ffvn || !projectItems(for: .modskin).isEmpty
-            }
-            return true
-        }
+        PatchLibraryCategory.allCases
     }
 
     private var activeGameHeaderCount: Int {
@@ -120,10 +115,8 @@ struct PatchProjectsView: View {
 
                 gameCategoryFilterBar
 
-                if !gameProjectItems.isEmpty {
-                    categoryFilterBar
-                        .padding(.bottom, 6)
-                }
+                categoryFilterBar
+                    .padding(.bottom, 6)
 
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 20) {
@@ -689,7 +682,9 @@ struct PatchProjectsView: View {
         HStack(spacing: 6) {
             ForEach(PatchGameCategory.allCases) { gameCategory in
                 let loadedCount = allProjectItems.filter { $0.gameCategory == gameCategory }.count
-                let displayCount = max(loadedCount, BundledPatchCatalog.bundledCount(for: gameCategory))
+                let displayCount = store.hasLoadedGameCategory(gameCategory)
+                    ? loadedCount
+                    : max(loadedCount, BundledPatchCatalog.bundledCount(for: gameCategory))
                 gameCategoryChip(
                     category: gameCategory,
                     count: displayCount,
