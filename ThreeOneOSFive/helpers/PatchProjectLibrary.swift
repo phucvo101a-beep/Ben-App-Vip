@@ -313,6 +313,9 @@ struct PatchLibraryItem: Identifiable {
             ?? project?.name
             ?? fallback
     }
+    func displayName(fallback: String, language: AppLanguage) -> String {
+        PatchNameLocalizer.localize(displayName(fallback: fallback), language: language)
+    }
     var displayAuthor: String? {
         if let remoteAuthor = RemotePatchCatalog.entry(for: id)?.author, !remoteAuthor.isEmpty {
             return remoteAuthor
@@ -1016,5 +1019,138 @@ enum PatchProjectLibrary {
             }
         }
         return nil
+    }
+}
+
+enum PatchNameLocalizer {
+    private static let englishRules: [(String, String)] = [
+        ("CÂN CHECK R8 ANTENA", "BALANCED CHECK R8 ANTENNA"),
+        ("CAN CHECK R8 ANTENA", "BALANCED CHECK R8 ANTENNA"),
+        ("CÂN CHECK R8", "BALANCED CHECK R8"),
+        ("CAN CHECK R8", "BALANCED CHECK R8"),
+        ("CÂN CHECK", "BALANCED CHECK"),
+        ("AIM DRAG 85% ANTENA", "AIM DRAG 85% ANTENNA"),
+        ("AIM HEAD ANTENA", "AIM HEAD ANTENNA"),
+        ("AIM NECK ANTENA", "AIM NECK ANTENNA"),
+        ("ĐỊNH VỊ SÚNG KEO", "GUN & GLOOWALL ESP"),
+        ("DINH VI SUNG KEO", "GUN & GLOOWALL ESP"),
+        ("DINHVI SUNG KEO", "GUN & GLOOWALL ESP"),
+        ("CHAMS NHÂN VẬT", "CHARACTER CHAMS"),
+        ("CHAMS NHAN VAT", "CHARACTER CHAMS"),
+        ("ĐỊNH VỊ QUẦN ÁO", "OUTFIT ESP"),
+        ("DINH VI QUAN AO", "OUTFIT ESP"),
+        ("ANTENA ESP", "ANTENNA ESP"),
+        ("BẦU TRỜI & BẢNG", "SKY & SIGNBOARD"),
+        ("BAU TROI & BANG", "SKY & SIGNBOARD"),
+        ("XUYÊN TƯỜNG", "WALLHACK"),
+        ("KHÔNG GIẬT", "NO RECOIL"),
+        ("NHÂN VẬT", "CHARACTER"),
+        ("QUẦN ÁO", "OUTFIT"),
+        ("SÚNG KEO", "GUN & GLOOWALL"),
+        ("BẦU TRỜI", "SKY"),
+        ("CẬP NHẬT", "UPDATED"),
+        ("BẢN MỚI", "NEW VER"),
+        ("ĐỊNH VỊ", "ESP"),
+        ("DINHVI", "ESP"),
+        ("MODSKIN", "MOD SKIN"),
+        ("ANTENA", "ANTENNA"),
+        ("SÚNG", "GUN"),
+        ("BẢNG", "SIGNBOARD"),
+        ("NHẸ", "LIGHT"),
+        ("MẠNH", "STRONG"),
+        ("SIÊU", "ULTRA"),
+        ("KEO", "GLOOWALL")
+    ]
+
+    private static let koreanRules: [(String, String)] = [
+        ("CÂN CHECK R8 ANTENA", "밸런스 체크 R8 안테나"),
+        ("CAN CHECK R8 ANTENA", "밸런스 체크 R8 안테나"),
+        ("CÂN CHECK R8", "밸런스 체크 R8"),
+        ("CAN CHECK R8", "밸런스 체크 R8"),
+        ("CÂN CHECK", "밸런스 체크"),
+        ("AIM DRAG 85% ANTENA", "에임 드래그 85% 안테나"),
+        ("AIM HEAD ANTENA", "에임 헤드 안테나"),
+        ("AIM NECK ANTENA", "에임 넥 안테나"),
+        ("AIM HEAD", "에임 헤드"),
+        ("AIM NECK", "에임 넥"),
+        ("AIM DRAG", "에임 드래그"),
+        ("AIM BODY", "에임 바디"),
+        ("ĐỊNH VỊ SÚNG KEO", "총기 · 글루월 위치"),
+        ("DINH VI SUNG KEO", "총기 · 글루월 위치"),
+        ("DINHVI SUNG KEO", "총기 · 글루월 위치"),
+        ("CHAMS NHÂN VẬT", "캐릭터 참스"),
+        ("CHAMS NHAN VAT", "캐릭터 참스"),
+        ("ĐỊNH VỊ QUẦN ÁO", "의상 위치 ESP"),
+        ("DINH VI QUAN AO", "의상 위치 ESP"),
+        ("ANTENA ESP", "안테나 ESP"),
+        ("BẦU TRỜI & BẢNG", "하늘 & 표지판"),
+        ("BAU TROI & BANG", "하늘 & 표지판"),
+        ("MOD SKIN", "모드스킨"),
+        ("MODSKIN", "모드스킨"),
+        ("XUYÊN TƯỜNG", "월핵"),
+        ("KHÔNG GIẬT", "무반동"),
+        ("NHÂN VẬT", "캐릭터"),
+        ("QUẦN ÁO", "의상"),
+        ("SÚNG KEO", "총기 · 글루월"),
+        ("BẦU TRỜI", "하늘"),
+        ("CẬP NHẬT", "업데이트"),
+        ("BẢN MỚI", "신버전"),
+        ("ĐỊNH VỊ", "위치 ESP"),
+        ("DINHVI", "위치 ESP"),
+        ("ANTENNA", "안테나"),
+        ("ANTENA", "안테나"),
+        ("CHAMS", "참스"),
+        ("HEAD", "헤드"),
+        ("NECK", "넥"),
+        ("BODY", "바디"),
+        ("DRAG", "드래그"),
+        ("AIM", "에임"),
+        ("ALOK", "알록"),
+        ("SÚNG", "총기"),
+        ("BẢNG", "표지판"),
+        ("ĐẦU", "헤드"),
+        ("CỔ", "넥"),
+        ("THÂN", "바디"),
+        ("NHẸ", "라이트"),
+        ("MẠNH", "강력"),
+        ("SIÊU", "울트라"),
+        ("KEO", "글루월")
+    ]
+
+    private static let vietnameseRules: [(String, String)] = [
+        ("DINHVI SUNG KEO", "ĐỊNH VỊ SÚNG KEO"),
+        ("DINH VI SUNG KEO", "ĐỊNH VỊ SÚNG KEO"),
+        ("DINH VI QUAN AO", "ĐỊNH VỊ QUẦN ÁO"),
+        ("CHAMS NHAN VAT", "CHAMS NHÂN VẬT"),
+        ("BAU TROI & BANG", "BẦU TRỜI & BẢNG"),
+        ("CAN CHECK R8", "CÂN CHECK R8"),
+        ("CHARACTER CHAMS", "CHAMS NHÂN VẬT"),
+        ("ANTENNA", "ANTENA")
+    ]
+
+    static func localize(_ rawName: String, language: AppLanguage) -> String {
+        var result = rawName
+            .replacingOccurrences(of: "_", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty else { return rawName }
+
+        let rules: [(String, String)]
+        switch language {
+        case .english:
+            rules = englishRules
+        case .korean:
+            rules = koreanRules
+        case .vietnamese:
+            rules = vietnameseRules
+        }
+
+        for (source, replacement) in rules {
+            result = result.replacingOccurrences(
+                of: source,
+                with: replacement,
+                options: [.caseInsensitive]
+            )
+        }
+        return result
     }
 }

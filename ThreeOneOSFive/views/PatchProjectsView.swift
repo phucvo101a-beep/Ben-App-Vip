@@ -1048,7 +1048,7 @@ private struct PatchProjectGridCard: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.displayName(fallback: language.text("patch.locked_project")))
+                Text(item.displayName(fallback: language.text("patch.locked_project"), language: language))
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .tracking(-0.15)
                     .foregroundStyle(.white)
@@ -1327,7 +1327,7 @@ private struct PatchProjectDetailView: View {
 
                 if item.category == .modskin, item.canInspectContents {
                     ModSkinPreviewSection(
-                        title: item.displayName(fallback: project.name),
+                        title: item.displayName(fallback: project.name, language: language),
                         project: project,
                         isApplied: isApplied
                     )
@@ -1493,7 +1493,7 @@ private struct PatchProjectDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(item?.displayName(fallback: language.text("patch.title")) ?? language.text("patch.title"))
+        .navigationTitle(item?.displayName(fallback: language.text("patch.title"), language: language) ?? language.text("patch.title"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
