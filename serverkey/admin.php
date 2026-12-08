@@ -1048,7 +1048,7 @@ foreach ($allKeys as $k) {
         .content-card { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 22px; margin-bottom: 24px; }
         .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px; }
         .card-title { font-size: 16px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 8px; }
-        .table-responsive { width: 100%; overflow-x: auto; }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
         table { width: 100%; border-collapse: collapse; text-align: left; }
         th { background: rgba(255,255,255,0.03); color: var(--text-muted); font-weight: 600; font-size: 12px; padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); }
         td { padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; color: #cbd5e1; vertical-align: middle; }
@@ -1083,6 +1083,49 @@ foreach ($allKeys as $k) {
         .alert-success { background: rgba(16,185,129,0.15); border: 1px solid #10b981; color: #6ee7b7; }
         .alert-error { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; }
         .code-box { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--bg-input); padding: 5px 10px; border-radius: 6px; font-size: 12px; color: #22d3ee; white-space: nowrap; display: inline-block; user-select: all; letter-spacing: 0.5px; border: 1px solid rgba(34, 211, 238, 0.2); }
+        @media (max-width: 768px) {
+            .navbar { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+            .nav-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+            .container { padding: 12px 10px; }
+            .content-card { padding: 14px 12px; border-radius: 12px; margin-bottom: 14px; }
+            .card-title { font-size: 14.5px; }
+            .preset-mobile-table thead { display: none; }
+            .preset-mobile-table,
+            .preset-mobile-table tbody,
+            .preset-mobile-table tr,
+            .preset-mobile-table td {
+                display: block;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .preset-mobile-table tr {
+                background: rgba(255,255,255,0.03);
+                border: 1px solid rgba(255,255,255,0.09);
+                border-radius: 12px;
+                padding: 12px;
+                margin-bottom: 10px;
+            }
+            .preset-mobile-table td {
+                padding: 5px 0;
+                border-bottom: none;
+                white-space: normal !important;
+                word-break: break-word;
+            }
+            .preset-mobile-table td[data-label]::before {
+                content: attr(data-label);
+                display: block;
+                font-size: 10.5px;
+                font-weight: 700;
+                color: var(--text-muted);
+                text-transform: uppercase;
+                letter-spacing: 0.4px;
+                margin-bottom: 4px;
+            }
+            .preset-mobile-table .form-input {
+                min-width: 0 !important;
+                width: 100%;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1942,7 +1985,7 @@ foreach ($allKeys as $k) {
 
                 <?php if (!empty($allRemotePatches)): ?>
                     <div class="table-responsive">
-                        <table>
+                        <table class="preset-mobile-table">
                             <thead>
                                 <tr>
                                     <th>TÊN MOD / FILE</th>
@@ -1972,7 +2015,7 @@ foreach ($allKeys as $k) {
                                                 ? '<span class="badge badge-active">Đang phát hành</span>'
                                                 : '<span class="badge badge-blocked">Đang ẩn</span>' ?>
                                         </td>
-                                        <td>
+                                        <td data-label="Tự động áp dụng">
                                             <form method="POST" style="display:inline;">
                                                 <?= csrfField() ?>
                                                 <input type="hidden" name="action" value="toggle_remote_patch_auto">
@@ -1982,7 +2025,7 @@ foreach ($allKeys as $k) {
                                                 </button>
                                             </form>
                                         </td>
-                                        <td style="white-space:nowrap;">
+                                        <td data-label="Thao tác" style="white-space:nowrap;">
                                             <form method="POST" style="display:inline;">
                                                 <?= csrfField() ?>
                                                 <input type="hidden" name="action" value="toggle_remote_patch">
@@ -2104,7 +2147,7 @@ foreach ($allKeys as $k) {
                     <?php foreach ($presetGroupMeta as $gKey => $gMeta): ?>
                         <div id="presetPane_<?= $gKey ?>" class="preset-cat-pane" style="display: <?= $gKey === 'ffvn' ? 'block' : 'none' ?>;">
                             <div class="table-responsive">
-                                <table>
+                                <table class="preset-mobile-table">
                                     <thead>
                                         <tr>
                                             <th>TÊN MOD / FILE (<?= $gMeta['title'] ?>)</th>
@@ -2132,16 +2175,16 @@ foreach ($allKeys as $k) {
                                                         ? '<span class="badge badge-blocked">Đang bảo trì</span>'
                                                         : '<span class="badge badge-active">Đang ổn định</span>' ?>
                                                 </td>
-                                                <td>
+                                                <td data-label="Chế độ hoạt động">
                                                     <select name="preset_status[<?= htmlspecialchars($pFile) ?>]" class="form-input preset-status-select" style="min-width:165px;">
                                                         <option value="stable" <?= !$isMaint ? 'selected' : '' ?>>Đang ổn định</option>
                                                         <option value="maintenance" <?= $isMaint ? 'selected' : '' ?>>Bảo trì (Tạm khóa)</option>
                                                     </select>
                                                 </td>
-                                                <td>
+                                                <td data-label="Thông báo bảo trì">
                                                     <input type="text" name="preset_message[<?= htmlspecialchars($pFile) ?>]" class="form-input" value="<?= htmlspecialchars($rawMsg) ?>" placeholder="VD: Đang bảo trì cập nhật sau bản vá game...">
                                                 </td>
-                                                <td style="white-space:nowrap;">
+                                                <td data-label="Thao tác trên app" style="white-space:nowrap;">
                                                     <?php if ($isRemovedFromApp): ?>
                                                         <span class="badge badge-blocked" style="margin-right:4px;">Đã xóa</span>
                                                         <button type="button" class="btn btn-success btn-sm" onclick="toggleBundledRemoved('<?= htmlspecialchars($pFile, ENT_QUOTES) ?>')">
