@@ -288,37 +288,37 @@ struct PatchLibraryItem: Identifiable {
         PatchPackageCodec.isWorkspaceSchemaVersion(summary.schemaVersion)
     }
     var gameCategory: PatchGameCategory {
-        if let entry = BundledPatchCatalog.entry(for: id) {
-            return entry.gameCategory
-        }
         if let remote = RemotePatchCatalog.entry(for: id),
            let parsed = PatchGameCategory(rawValue: remote.gameCategory) {
             return parsed
         }
+        if let entry = BundledPatchCatalog.entry(for: id) {
+            return entry.gameCategory
+        }
         return BundledPatchCatalog.gameCategory(for: self)
     }
     var category: PatchLibraryCategory? {
-        if let entry = BundledPatchCatalog.entry(for: id) {
-            return entry.category
-        }
         if let remote = RemotePatchCatalog.entry(for: id),
            let parsed = PatchLibraryCategory(rawValue: remote.category) {
             return parsed
         }
+        if let entry = BundledPatchCatalog.entry(for: id) {
+            return entry.category
+        }
         return BundledPatchCatalog.category(for: self)
     }
     func displayName(fallback: String) -> String {
-        BundledPatchCatalog.entry(for: id)?.displayName
-            ?? RemotePatchCatalog.entry(for: id)?.displayName
+        RemotePatchCatalog.entry(for: id)?.displayName
+            ?? BundledPatchCatalog.entry(for: id)?.displayName
             ?? project?.name
             ?? fallback
     }
     var displayAuthor: String? {
-        if BundledPatchCatalog.entry(for: id) != nil {
-            return "BEN APP VIP"
-        }
         if let remoteAuthor = RemotePatchCatalog.entry(for: id)?.author, !remoteAuthor.isEmpty {
             return remoteAuthor
+        }
+        if BundledPatchCatalog.entry(for: id) != nil {
+            return "BEN APP VIP"
         }
         guard let author = project?.author, !author.isEmpty else { return nil }
         return author
@@ -568,13 +568,15 @@ enum PatchProjectLibrary {
         summary: PatchPackageSummary,
         existingURL: URL?,
         origin: PatchPackageOrigin? = nil,
+        allowOverlappingTargets: Bool = false,
         fileManager: FileManager = .default
     ) throws {
         let authorCopy = isAuthorCopy(
             packageID: summary.packageID,
             fileManager: fileManager
         )
-        if let occupiedPath = overlappingTargetPath(
+        if !allowOverlappingTargets,
+           let occupiedPath = overlappingTargetPath(
             in: decoded.project,
             excludingPackageID: summary.packageID,
             fileManager: fileManager
@@ -645,12 +647,23 @@ enum PatchProjectLibrary {
 
     static func delete(_ item: PatchLibraryItem, fileManager: FileManager = .default) throws {
         let backupRoot = try backupRootURL(fileManager: fileManager)
-        guard PatchTransaction.latestReceipt(
+        if let receipt = PatchTransaction.latestReceipt(
             projectID: item.id,
             backupRoot: backupRoot,
             fileManager: fileManager
-        ) == nil else {
-            throw PatchPackageError.activePatchCannotBeDeleted
+        ) {
+            if fileManager === FileManager.default {
+                do {
+                    try DevicePatchService.restore(receipt: receipt, allowChangedTargets: true)
+                } catch {
+                    let receiptBackupDir = backupRoot.appendingPathComponent(item.id.uuidString, isDirectory: true)
+                    if fileManager.fileExists(atPath: receiptBackupDir.path) {
+                        try? fileManager.removeItem(at: receiptBackupDir)
+                    }
+                }
+            } else {
+                throw PatchPackageError.activePatchCannotBeDeleted
+            }
         }
         if fileManager.fileExists(atPath: item.packageURL.path) {
             try fileManager.removeItem(at: item.packageURL)
@@ -741,11 +754,15 @@ enum PatchProjectLibrary {
             return
         }
 
+        let removedFilenames = RemotePatchCatalog.removedBundledFilenames()
         var seenFilenames = Set<String>()
         var pendingURLs: [(url: URL, filename: String, markerURL: URL, data: Data, summary: PatchPackageSummary)] = []
         for bundledURL in bundledURLs {
             let filename = bundledURL.lastPathComponent
             guard seenFilenames.insert(filename).inserted else { continue }
+            if removedFilenames.contains(filename) {
+                continue
+            }
             let markerURL = seededRoot.appendingPathComponent(filename)
             let markerExists = fileManager.fileExists(atPath: markerURL.path)
             guard let data = try? readPackage(at: bundledURL),
@@ -958,5 +975,46 @@ enum PatchProjectLibrary {
             to: url,
             options: [.atomic, .completeFileProtection]
         )
+    }
+
+    static func resetBundledSeedSession() {
+        cacheLock.lock()
+        seededGameCategoriesInSession.removeAll()
+        cacheLock.unlock()
+    }
+
+    static func clearBundledSeedMarker(forFilename filename: String, fileManager: FileManager = .default) {
+        let clean = URL(fileURLWithPath: filename).lastPathComponent
+        guard !clean.isEmpty,
+              let seededRoot = try? bundledSeededRootURL(fileManager: fileManager) else {
+            return
+        }
+        let markerURL = seededRoot.appendingPathComponent(clean)
+        if fileManager.fileExists(atPath: markerURL.path) {
+            try? fileManager.removeItem(at: markerURL)
+        }
+    }
+
+    static func bundledPackageID(forFilename filename: String, fileManager: FileManager = .default) -> UUID? {
+        let clean = URL(fileURLWithPath: filename).lastPathComponent
+        guard !clean.isEmpty else { return nil }
+        if let seededRoot = try? bundledSeededRootURL(fileManager: fileManager) {
+            let markerURL = seededRoot.appendingPathComponent(clean)
+            if let text = try? String(contentsOf: markerURL, encoding: .utf8) {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let uuid = UUID(uuidString: trimmed) {
+                    return uuid
+                }
+            }
+        }
+        let subdirs: [String?] = [bundledPatchesSubdirectory, "BundledPatches/FFVN", "BundledPatches/FFTH", "BundledPatches/FFMAX", nil]
+        for subdir in subdirs {
+            if let url = Bundle.main.url(forResource: clean, withExtension: nil, subdirectory: subdir),
+               let data = try? readPackage(at: url),
+               let summary = try? PatchPackageCodec.inspect(data) {
+                return summary.packageID
+            }
+        }
+        return nil
     }
 }

@@ -163,10 +163,11 @@ final class PatchProjectStore: ObservableObject {
         activeProjectIDs = activeIDs
         if showFeedback {
             if outcome.hasLibraryChanges {
+                let changeTotal = outcome.downloadedCount + outcome.autoAppliedCount + outcome.removedCount + outcome.restoredBundledCount
                 alert = PatchStoreAlert(
                     titleKey: "common.done",
                     messageKey: "patch.remote_synced_message",
-                    messageArgument: "\(outcome.downloadedCount + outcome.autoAppliedCount)"
+                    messageArgument: "\(changeTotal)"
                 )
             } else {
                 alert = PatchStoreAlert(
@@ -694,6 +695,8 @@ final class PatchProjectStore: ObservableObject {
     func delete(_ item: PatchLibraryItem) {
         do {
             try PatchProjectLibrary.delete(item)
+            RemotePatchCatalog.markLocallyDeleted(forPackageID: item.id)
+            activeProjectIDs.remove(item.id)
             items.removeAll { $0.id == item.id }
             reload()
         } catch let error as PatchPackageError {

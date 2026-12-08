@@ -135,7 +135,11 @@ try {
             ];
         }
         http_response_code(200);
-        echo json_encode(['ok' => true, 'patches' => $out], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        echo json_encode([
+            'ok' => true,
+            'patches' => $out,
+            'removed_bundled' => getRemovedBundledPresets()
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
     }
 

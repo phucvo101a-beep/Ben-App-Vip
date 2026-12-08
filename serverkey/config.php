@@ -1180,3 +1180,30 @@ function authorizeRemotePatchRequest(array $req): array {
     }
     return [200, ['ok' => true]];
 }
+
+function getRemovedBundledPresets(): array {
+    $settings = getSettings();
+    $list = $settings['removed_bundled_presets'] ?? [];
+    if (!is_array($list)) return [];
+    $clean = [];
+    foreach ($list as $item) {
+        $name = basename(trim((string)$item));
+        if ($name !== '' && !in_array($name, $clean, true)) {
+            $clean[] = $name;
+        }
+    }
+    return $clean;
+}
+
+function saveRemovedBundledPresets(array $filenames): bool {
+    $settings = getSettings();
+    $clean = [];
+    foreach ($filenames as $item) {
+        $name = basename(trim((string)$item));
+        if ($name !== '' && !in_array($name, $clean, true)) {
+            $clean[] = $name;
+        }
+    }
+    $settings['removed_bundled_presets'] = $clean;
+    return saveSettings($settings);
+}

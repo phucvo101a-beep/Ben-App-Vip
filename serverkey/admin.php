@@ -796,6 +796,58 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         $msg = $maintCount > 0
             ? "Đã lưu trạng thái file mod ({$maintCount} file đang Bảo trì)."
             : 'Đã lưu trạng thái: tất cả file mod đều Đang ổn định.';
+    } elseif ($act === 'toggle_bundled_removed') {
+        $fileName = basename(trim((string)($_POST['file_name'] ?? '')));
+        if ($fileName === '') {
+            $err = 'Thiếu tên file mod cũ cần thao tác.';
+        } else {
+            $removed = getRemovedBundledPresets();
+            if (in_array($fileName, $removed, true)) {
+                $removed = array_values(array_filter($removed, fn($x) => $x !== $fileName));
+                saveRemovedBundledPresets($removed);
+                addLog('BUNDLED_RESTORE', 'admin', "Khôi phục file mod cũ về app: {$fileName}");
+                $msg = "Đã khôi phục file cũ {$fileName} về lại app.";
+            } else {
+                $removed[] = $fileName;
+                saveRemovedBundledPresets($removed);
+                addLog('BUNDLED_REMOVE', 'admin', "Xóa file mod cũ khỏi app: {$fileName}");
+                $msg = "Đã đánh dấu xóa {$fileName} — app sẽ tự gỡ bỏ khi đồng bộ.";
+            }
+        }
+    } elseif ($act === 'bulk_bundled_removed') {
+        $mode = trim((string)($_POST['bulk_mode'] ?? ''));
+        $cat = trim((string)($_POST['bulk_category'] ?? ''));
+        $allPresets = CoreEngine::resolvePresetPolicies($settings);
+        $removed = getRemovedBundledPresets();
+        $targets = [];
+        foreach ($allPresets as $pItem) {
+            $fn = basename((string)($pItem['file_name'] ?? ''));
+            if ($fn === '') continue;
+            if ($cat !== '') {
+                $fnLower = strtolower($fn);
+                if (str_contains($fnLower, 'ff_thuong') || str_contains($fnLower, 'ffth')) {
+                    $gKey = 'ffth';
+                } elseif (str_contains($fnLower, 'ff_max') || str_contains($fnLower, 'ffmax')) {
+                    $gKey = 'ffm';
+                } else {
+                    $gKey = 'ffvn';
+                }
+                if ($gKey !== $cat) continue;
+            }
+            $targets[] = $fn;
+        }
+        if ($mode === 'remove') {
+            $merged = array_values(array_unique(array_merge($removed, $targets)));
+            saveRemovedBundledPresets($merged);
+            addLog('BUNDLED_BULK_REMOVE', 'admin', "Xóa hàng loạt " . count($targets) . " file cũ khỏi app" . ($cat ? " ({$cat})" : ''));
+            $msg = "Đã đánh dấu xóa " . count($targets) . " file cũ khỏi app.";
+        } elseif ($mode === 'restore') {
+            $targetSet = array_flip($targets);
+            $remaining = array_values(array_filter($removed, fn($x) => !isset($targetSet[$x])));
+            saveRemovedBundledPresets($remaining);
+            addLog('BUNDLED_BULK_RESTORE', 'admin', "Khôi phục hàng loạt " . count($targets) . " file cũ về app" . ($cat ? " ({$cat})" : ''));
+            $msg = "Đã khôi phục " . count($targets) . " file cũ về lại app.";
+        }
     }
 
     // 11. Quản lý Build Hash Manifests (Anti-Patch / Anti-Re-Sign)
@@ -888,7 +940,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         $tabParam = 'usersTab';
     } elseif (in_array($act, ['update_settings', 'reset_master_hwid'])) {
         $tabParam = 'settingsTab';
-    } elseif (in_array($act, ['update_security_policy', 'upsert_package_policy', 'delete_package_policy', 'upload_remote_patch', 'toggle_remote_patch', 'toggle_remote_patch_auto', 'delete_remote_patch', 'save_preset_policies', 'add_build_manifest', 'toggle_manifest_revoke', 'delete_manifest', 'ban_device', 'unban_device'])) {
+    } elseif (in_array($act, ['update_security_policy', 'upsert_package_policy', 'delete_package_policy', 'upload_remote_patch', 'toggle_remote_patch', 'toggle_remote_patch_auto', 'delete_remote_patch', 'save_preset_policies', 'toggle_bundled_removed', 'bulk_bundled_removed', 'add_build_manifest', 'toggle_manifest_revoke', 'delete_manifest', 'ban_device', 'unban_device'])) {
         $tabParam = 'securityTab';
     }
 
@@ -902,6 +954,8 @@ $allLogs = readJsonFile(LOGS_FILE, []);
 $allManifests = getBuildManifests();
 $allRemotePatches = getRemotePatches();
 $presetPoliciesView = CoreEngine::resolvePresetPolicies($settings);
+$removedBundledList = getRemovedBundledPresets();
+$removedBundledSet = array_flip($removedBundledList);
 $allBannedDevices = getBannedDevices();
 $bannedHwidMap = [];
 foreach ($allBannedDevices as $bd) {
@@ -1980,6 +2034,40 @@ foreach ($allKeys as $k) {
                     }
                 }
                 ?>
+                <form method="POST" id="bundledRemoveToggleForm" style="display:none;">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="toggle_bundled_removed">
+                    <input type="hidden" name="file_name" id="bundledRemoveFileNameInput" value="">
+                </form>
+                <form method="POST" id="bundledBulkForm" style="display:none;">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="bulk_bundled_removed">
+                    <input type="hidden" name="bulk_mode" id="bundledBulkModeInput" value="">
+                    <input type="hidden" name="bulk_category" id="bundledBulkCatInput" value="">
+                </form>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px;padding:10px 12px;background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.2);border-radius:var(--radius-md);">
+                    <div style="font-size:12px;color:#cbd5e1;">
+                        <i class="fa-solid fa-trash-can" style="color:#f87171;"></i>
+                        <strong>Quản lý xóa file cũ khỏi app:</strong>
+                        Đang ẩn/xóa <strong style="color:#f87171;"><?= count($removedBundledList) ?></strong> / <?= count($presetPoliciesView) ?> file tích hợp sẵn. File bị xóa sẽ tự mất khỏi app khi đồng bộ.
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-danger btn-sm" onclick="submitBulkBundled('remove', true)">
+                            <i class="fa-solid fa-trash"></i> Xóa hết mục này khỏi app
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="submitBulkBundled('remove', false)">
+                            <i class="fa-solid fa-broom"></i> Xóa hết tất cả file cũ
+                        </button>
+                        <?php if (!empty($removedBundledList)): ?>
+                            <button type="button" class="btn btn-success btn-sm" onclick="submitBulkBundled('restore', true)">
+                                <i class="fa-solid fa-rotate-left"></i> Khôi phục mục này
+                            </button>
+                            <button type="button" class="btn btn-success btn-sm" onclick="submitBulkBundled('restore', false)">
+                                <i class="fa-solid fa-arrows-rotate"></i> Khôi phục tất cả
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                </div>
                 <form method="POST" id="presetPoliciesForm">
                     <?= csrfField() ?>
                     <input type="hidden" name="action" value="save_preset_policies">
@@ -2023,6 +2111,7 @@ foreach ($allKeys as $k) {
                                             <th>TRẠNG THÁI</th>
                                             <th>CHẾ ĐỘ HOẠT ĐỘNG</th>
                                             <th>THÔNG BÁO BẢO TRÌ (HIỆN TRÊN APP)</th>
+                                            <th>TRÊN APP</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -2030,9 +2119,10 @@ foreach ($allKeys as $k) {
                                             $pFile = $pItem['file_name'];
                                             $pLabel = $pItem['label'];
                                             $isMaint = ($pItem['status'] === 'maintenance');
+                                            $isRemovedFromApp = isset($removedBundledSet[$pFile]);
                                             $rawMsg = trim((string)(($settings['preset_policies'][$pFile]['message'] ?? '')));
                                         ?>
-                                            <tr>
+                                            <tr style="<?= $isRemovedFromApp ? 'opacity:0.58;' : '' ?>">
                                                 <td>
                                                     <strong><?= htmlspecialchars($pLabel) ?></strong>
                                                     <div style="font-size:11px;color:var(--text-muted);"><?= htmlspecialchars($pFile) ?></div>
@@ -2050,6 +2140,18 @@ foreach ($allKeys as $k) {
                                                 </td>
                                                 <td>
                                                     <input type="text" name="preset_message[<?= htmlspecialchars($pFile) ?>]" class="form-input" value="<?= htmlspecialchars($rawMsg) ?>" placeholder="VD: Đang bảo trì cập nhật sau bản vá game...">
+                                                </td>
+                                                <td style="white-space:nowrap;">
+                                                    <?php if ($isRemovedFromApp): ?>
+                                                        <span class="badge badge-blocked" style="margin-right:4px;">Đã xóa</span>
+                                                        <button type="button" class="btn btn-success btn-sm" onclick="toggleBundledRemoved('<?= htmlspecialchars($pFile, ENT_QUOTES) ?>')">
+                                                            <i class="fa-solid fa-rotate-left"></i> Khôi phục
+                                                        </button>
+                                                    <?php else: ?>
+                                                        <button type="button" class="btn btn-danger btn-sm" onclick="toggleBundledRemoved('<?= htmlspecialchars($pFile, ENT_QUOTES) ?>', true)">
+                                                            <i class="fa-solid fa-trash"></i> Xóa khỏi app
+                                                        </button>
+                                                    <?php endif; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -2672,6 +2774,38 @@ foreach ($allKeys as $k) {
             pane.querySelectorAll('select.preset-status-select').forEach(function(sel) {
                 sel.value = targetStatus;
             });
+        }
+
+        function toggleBundledRemoved(fileName, confirmRemove) {
+            if (confirmRemove && !confirm('Xóa file cũ "' + fileName + '" khỏi danh sách trên app iOS? (App sẽ tự gỡ bỏ khi đồng bộ, có thể khôi phục lại bất cứ lúc nào)')) {
+                return;
+            }
+            var input = document.getElementById('bundledRemoveFileNameInput');
+            var form = document.getElementById('bundledRemoveToggleForm');
+            if (input && form) {
+                input.value = fileName;
+                form.submit();
+            }
+        }
+
+        function submitBulkBundled(mode, onlyActiveCategory) {
+            var catKey = '';
+            if (onlyActiveCategory) {
+                var activeBtn = document.querySelector('.preset-cat-btn.active');
+                catKey = activeBtn ? (activeBtn.getAttribute('data-preset-cat') || 'ffvn') : 'ffvn';
+            }
+            var actionText = mode === 'remove'
+                ? (onlyActiveCategory ? 'Xóa toàn bộ file cũ trong mục đang xem khỏi app iOS?' : 'Xóa TẤT CẢ file cũ tích hợp sẵn khỏi app iOS?')
+                : (onlyActiveCategory ? 'Khôi phục toàn bộ file cũ trong mục đang xem về lại app iOS?' : 'Khôi phục TẤT CẢ file cũ về lại app iOS?');
+            if (!confirm(actionText)) return;
+            var modeInput = document.getElementById('bundledBulkModeInput');
+            var catInput = document.getElementById('bundledBulkCatInput');
+            var form = document.getElementById('bundledBulkForm');
+            if (modeInput && catInput && form) {
+                modeInput.value = mode;
+                catInput.value = catKey;
+                form.submit();
+            }
         }
 
         function switchTab(tabId, btn) {
