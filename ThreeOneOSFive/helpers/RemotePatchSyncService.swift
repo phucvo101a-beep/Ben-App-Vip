@@ -191,7 +191,17 @@ enum RemotePatchSyncService {
             RemotePatchCatalog.updateRemovedBundled(Array(cleanNewRemoved))
 
             let activeRemoteRecordPackageIDs = Set(records.map(\.packageID))
-            for filename in cleanNewRemoved {
+            if cleanNewRemoved.contains("__ALL__") {
+                for (pkgID, localItem) in Array(existingByPackageID) {
+                    if BundledPatchCatalog.entry(for: pkgID) != nil,
+                       !activeRemoteRecordPackageIDs.contains(pkgID) {
+                        cleanupLocalPackage(packageID: pkgID, existingItem: localItem)
+                        existingByPackageID.removeValue(forKey: pkgID)
+                        removedCount += 1
+                    }
+                }
+            }
+            for filename in cleanNewRemoved where filename != "__ALL__" {
                 if let pkgID = PatchProjectLibrary.bundledPackageID(forFilename: filename),
                    !activeRemoteRecordPackageIDs.contains(pkgID),
                    let localItem = existingByPackageID[pkgID] {
@@ -201,13 +211,14 @@ enum RemotePatchSyncService {
                 }
             }
 
-            let reEnabled = previousRemoved.subtracting(cleanNewRemoved)
-            if !reEnabled.isEmpty {
+            let reEnabled = previousRemoved.subtracting(cleanNewRemoved).filter { $0 != "__ALL__" }
+            let liftedRemoveAll = previousRemoved.contains("__ALL__") && !cleanNewRemoved.contains("__ALL__")
+            if !reEnabled.isEmpty || liftedRemoveAll {
                 for filename in reEnabled {
                     PatchProjectLibrary.clearBundledSeedMarker(forFilename: filename)
                 }
                 PatchProjectLibrary.resetBundledSeedSession()
-                restoredBundledCount = reEnabled.count
+                restoredBundledCount = max(reEnabled.count, liftedRemoveAll ? 1 : 0)
             }
         }
 

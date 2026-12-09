@@ -803,7 +803,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         } else {
             $removed = getRemovedBundledPresets();
             if (in_array($fileName, $removed, true)) {
-                $removed = array_values(array_filter($removed, fn($x) => $x !== $fileName));
+                $removed = array_values(array_filter($removed, fn($x) => $x !== $fileName && $x !== '__ALL__'));
                 saveRemovedBundledPresets($removed);
                 addLog('BUNDLED_RESTORE', 'admin', "Khôi phục file mod cũ về app: {$fileName}");
                 $msg = "Đã khôi phục file cũ {$fileName} về lại app.";
@@ -837,13 +837,13 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
             $targets[] = $fn;
         }
         if ($mode === 'remove') {
-            $merged = array_values(array_unique(array_merge($removed, $targets)));
+            $merged = array_values(array_unique(array_merge($removed, $targets, $cat === '' ? ['__ALL__'] : [])));
             saveRemovedBundledPresets($merged);
             addLog('BUNDLED_BULK_REMOVE', 'admin', "Xóa hàng loạt " . count($targets) . " file cũ khỏi app" . ($cat ? " ({$cat})" : ''));
             $msg = "Đã đánh dấu xóa " . count($targets) . " file cũ khỏi app.";
         } elseif ($mode === 'restore') {
             $targetSet = array_flip($targets);
-            $remaining = array_values(array_filter($removed, fn($x) => !isset($targetSet[$x])));
+            $remaining = array_values(array_filter($removed, fn($x) => $x !== '__ALL__' && !isset($targetSet[$x])));
             saveRemovedBundledPresets($remaining);
             addLog('BUNDLED_BULK_RESTORE', 'admin', "Khôi phục hàng loạt " . count($targets) . " file cũ về app" . ($cat ? " ({$cat})" : ''));
             $msg = "Đã khôi phục " . count($targets) . " file cũ về lại app.";

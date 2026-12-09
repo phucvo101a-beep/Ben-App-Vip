@@ -689,7 +689,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
         } else {
             $removed = getRemovedBundledPresets();
             if (in_array($fileName, $removed, true)) {
-                $removed = array_values(array_filter($removed, fn($x) => $x !== $fileName));
+                $removed = array_values(array_filter($removed, fn($x) => $x !== $fileName && $x !== '__ALL__'));
                 saveRemovedBundledPresets($removed);
                 addLog('BUNDLED_RESTORE', 'admin', "Khôi phục file mod cũ về app: {$fileName}");
                 $msg = "Đã khôi phục file cũ {$fileName} về lại app.";
@@ -710,7 +710,7 @@ if ($isLoggedIn && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action
             if ($fn !== '') $targets[] = $fn;
         }
         if ($mode === 'remove') {
-            saveRemovedBundledPresets(array_values(array_unique(array_merge($removed, $targets))));
+            saveRemovedBundledPresets(array_values(array_unique(array_merge($removed, $targets, ['__ALL__']))));
             addLog('BUNDLED_BULK_REMOVE', 'admin', "Xóa hàng loạt " . count($targets) . " file cũ khỏi app");
             $msg = "Đã đánh dấu xóa " . count($targets) . " file cũ khỏi app.";
         } elseif ($mode === 'restore') {

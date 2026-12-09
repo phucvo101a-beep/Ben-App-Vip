@@ -758,12 +758,13 @@ enum PatchProjectLibrary {
         }
 
         let removedFilenames = RemotePatchCatalog.removedBundledFilenames()
+        let removeAllBundled = removedFilenames.contains("__ALL__")
         var seenFilenames = Set<String>()
         var pendingURLs: [(url: URL, filename: String, markerURL: URL, data: Data, summary: PatchPackageSummary)] = []
         for bundledURL in bundledURLs {
             let filename = bundledURL.lastPathComponent
             guard seenFilenames.insert(filename).inserted else { continue }
-            if removedFilenames.contains(filename) {
+            if removeAllBundled || removedFilenames.contains(filename) {
                 continue
             }
             let markerURL = seededRoot.appendingPathComponent(filename)
